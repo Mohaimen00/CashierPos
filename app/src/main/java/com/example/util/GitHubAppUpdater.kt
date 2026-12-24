@@ -48,7 +48,9 @@ data class AppUpdateUiState(
     val totalBytes: Long = 0L,
     val downloadedApkPath: String? = null,
     val statusMessage: String? = null,
-    val showDialog: Boolean = false
+    val showDialog: Boolean = false,
+    val startedFromIndicator: Boolean = false,
+    val pendingAutoInstall: Boolean = false
 )
 
 object GitHubAppUpdater {
@@ -59,7 +61,7 @@ object GitHubAppUpdater {
         "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"
     const val RELEASES_PAGE_URL =
         "https://github.com/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"
-    const val AUTO_CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L
+    const val AUTO_CHECK_INTERVAL_MS = 12L * 60L * 60L * 1000L
     const val UPDATES_CACHE_SUBDIR = "app_updates"
 
     private const val CONNECT_TIMEOUT_MS = 5_000
@@ -143,6 +145,50 @@ object GitHubAppUpdater {
             )
         } catch (_: Exception) {
             null
+        }
+    }
+
+    fun serializeReleaseInfo(release: GitHubReleaseInfo): String =
+        JSONObject().apply {
+            put("tagName", release.tagName)
+            put("versionName", release.versionName)
+            put("releaseNotes", release.releaseNotes)
+            put("apkDownloadUrl", release.apkDownloadUrl.orEmpty())
+            put("apkFileName", release.apkFileName)
+            put("apkSizeBytes", release.apkSizeBytes)
+            put("htmlUrl", release.htmlUrl)
+        }.toString()
+
+    fun deserializeReleaseInfo(jsonStr: String?): GitHubReleaseInfo? {
+        if (jsonStr.isNullOrBlank()) return null
+        return try {
+            val root = JSONObject(jsonStr)
+            val tagName = root.optString("tagName", "").trim()
+            if (tagName.isEmpty()) return null
+            val apkUrl = root.optString("apkDownloadUrl", "").trim().ifBlank { null }
+            GitHubReleaseInfo(
+                tagName = tagName,
+                versionName = root.optString("versionName", "").trim()
+                    .ifBlank { normalizeVersionString(tagName).ifBlank { tagName } },
+                releaseNotes = root.optString("releaseNotes", "").trim(),
+                apkDownloadUrl = apkUrl,
+                apkFileName = root.optString("apkFileName", "").trim()
+                    .ifBlank { "CashierPos-$tagName.apk" },
+                apkSizeBytes = root.optLong("apkSizeBytes", 0L).coerceAtLeast(0L),
+                htmlUrl = root.optString("htmlUrl", "").trim().ifBlank { RELEASES_PAGE_URL }
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun clearCachedUpdateApks(context: Context) {
+        val updatesDir = File(context.cacheDir, UPDATES_CACHE_SUBDIR)
+        updatesDir.listFiles()?.forEach { old ->
+            try {
+                old.delete()
+            } catch (_: Throwable) {
+            }
         }
     }
 

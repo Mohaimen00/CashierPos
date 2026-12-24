@@ -52,6 +52,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -82,6 +83,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Hub
@@ -98,6 +100,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingBasket
 import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material3.Button
@@ -157,6 +160,9 @@ import com.example.R
 import com.example.data.CategoryEntity
 import com.example.mesh.MaintenanceSyncBadgePhase
 import com.example.mesh.MaintenanceSyncBadgeState
+import com.example.mesh.NearbyMeshManager
+import com.example.util.AppUpdatePhase
+import com.example.util.AppUpdateUiState
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -211,6 +217,9 @@ fun PosMainScreen(
     val isAnalyticsOpen by viewModel.isAnalyticsOpen.collectAsStateWithLifecycle()
     val autoCheckUpdates by viewModel.autoCheckUpdates.collectAsStateWithLifecycle()
     val appUpdateState by viewModel.appUpdateState.collectAsStateWithLifecycle()
+    val effectiveTopLeftBadgeState = remember(uiState.maintenanceSyncBadgeState, appUpdateState) {
+        resolveTopLeftBadgeState(uiState.maintenanceSyncBadgeState, appUpdateState)
+    }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val hapticFeedback = LocalHapticFeedback.current
@@ -220,6 +229,12 @@ fun PosMainScreen(
     var pendingOpenMeshModal by remember { mutableStateOf(false) }
     var activeBadgeTooltip by remember { mutableStateOf<MaintenanceSyncBadgeState?>(null) }
 
+    LaunchedEffect(appUpdateState.pendingAutoInstall) {
+        if (appUpdateState.pendingAutoInstall) {
+            viewModel.consumePendingAutoInstall(context)
+        }
+    }
+
     LaunchedEffect(activeBadgeTooltip) {
         if (activeBadgeTooltip != null) {
             delay(2600L)
@@ -227,9 +242,9 @@ fun PosMainScreen(
         }
     }
 
-    LaunchedEffect(uiState.maintenanceSyncBadgeState) {
+    LaunchedEffect(effectiveTopLeftBadgeState) {
         val currentTip = activeBadgeTooltip ?: return@LaunchedEffect
-        val live = uiState.maintenanceSyncBadgeState
+        val live = effectiveTopLeftBadgeState
         // Keep error tooltip visible for the full 2.6s even after the 2s red badge clears
         if (currentTip.phase == MaintenanceSyncBadgePhase.ERROR) return@LaunchedEffect
         if (live.phase == MaintenanceSyncBadgePhase.IDLE) {
@@ -410,7 +425,7 @@ fun PosMainScreen(
                     searchHistory = searchHistory,
                     isSearchExpanded = isSearchExpanded,
                     totalItemsCount = uiState.totalItemsCount,
-                    maintenanceSyncBadgeState = uiState.maintenanceSyncBadgeState,
+                    maintenanceSyncBadgeState = effectiveTopLeftBadgeState,
                     categories = uiState.categories,
                     selectedCategory = uiState.selectedCategory,
                     visualSearchState = uiState.visualSearchState,
@@ -433,6 +448,7 @@ fun PosMainScreen(
                     onOpenVisualSearch = viewModel::openVisualImageSearchModal,
                     onUnlockHiddenBarcode = viewModel::openHiddenBarcodeModal,
                     onReopenActiveSync = viewModel::openUnifiedSyncModal,
+                    onTapUpdateIndicator = { viewModel.onUpdateIndicatorTapped(context) },
                     onBadgeTapWhileActive = { badgeState ->
                         activeBadgeTooltip = if (activeBadgeTooltip?.phase == badgeState.phase &&
                             activeBadgeTooltip?.statusMessage == badgeState.statusMessage
@@ -835,11 +851,16 @@ fun PosMainScreen(
                     if (tip != null) {
                         val isErrorTip = tip.phase == MaintenanceSyncBadgePhase.ERROR
                         val isSuccessTip = tip.phase == MaintenanceSyncBadgePhase.COMPLETED ||
-                            tip.phase == MaintenanceSyncBadgePhase.COMPLETED_DOUBLE
+                            tip.phase == MaintenanceSyncBadgePhase.COMPLETED_DOUBLE ||
+                            tip.phase == MaintenanceSyncBadgePhase.APP_UPDATE_READY_TO_INSTALL
+                        val isUpdateAmberTip = tip.phase == MaintenanceSyncBadgePhase.APP_UPDATE_AVAILABLE ||
+                            tip.phase == MaintenanceSyncBadgePhase.APP_UPDATE_DOWNLOADING
                         val successGreen = Color(0xFF16A34A)
+                        val updateAmber = Color(0xFFE58A00)
                         val tipAccent = when {
                             isErrorTip -> MaterialTheme.colorScheme.error
                             isSuccessTip -> successGreen
+                            isUpdateAmberTip -> updateAmber
                             tip.phase == MaintenanceSyncBadgePhase.RECEIVING_SYNC ||
                                 tip.phase == MaintenanceSyncBadgePhase.APPLYING_SYNC -> MaterialTheme.colorScheme.tertiary
                             else -> MaterialTheme.colorScheme.primary
@@ -852,9 +873,17 @@ fun PosMainScreen(
                             MaintenanceSyncBadgePhase.SENDING_SYNC -> Icons.Default.ArrowUpward
                             MaintenanceSyncBadgePhase.AWAITING_CONFIRMATION -> Icons.Default.Schedule
                             MaintenanceSyncBadgePhase.STATS_SYNCING -> Icons.AutoMirrored.Filled.TrendingUp
+                            MaintenanceSyncBadgePhase.APP_UPDATE_AVAILABLE,
+                            MaintenanceSyncBadgePhase.APP_UPDATE_READY_TO_INSTALL -> Icons.Default.SystemUpdate
+                            MaintenanceSyncBadgePhase.APP_UPDATE_DOWNLOADING -> Icons.Default.Download
                             else -> Icons.Default.Sync
                         }
                         val tipText = when {
+                            tip.phase == MaintenanceSyncBadgePhase.APP_UPDATE_DOWNLOADING && tip.hasKnownTotalBytes -> {
+                                val pct = (tip.progressFraction.coerceIn(0f, 1f) * 100).toInt()
+                                val base = tip.statusMessage.ifBlank { "Downloading update…" }
+                                if (base.contains("%")) base else "$base ($pct%)"
+                            }
                             tip.phase == MaintenanceSyncBadgePhase.RECEIVING_SYNC && tip.hasKnownTotalBytes -> {
                                 val pct = (tip.progressFraction.coerceIn(0f, 1f) * 100).toInt()
                                 val base = tip.statusMessage.ifBlank { "Receiving sync…" }
@@ -1419,11 +1448,11 @@ fun PosMainScreen(
         if (appUpdateState.showDialog) {
             AppUpdateModal(
                 updateState = appUpdateState,
-                onStartDownload = viewModel::startDownloadUpdate,
+                onStartDownload = { viewModel.startDownloadUpdate(fromIndicator = false) },
                 onInstallNow = { viewModel.installDownloadedUpdate(context) },
                 onRetry = {
                     if (appUpdateState.release?.apkDownloadUrl != null) {
-                        viewModel.startDownloadUpdate()
+                        viewModel.startDownloadUpdate(fromIndicator = false)
                     } else {
                         viewModel.checkForUpdatesManual()
                     }
@@ -1739,6 +1768,7 @@ private fun PosTopBarWithCategoriesAndSearch(
     onOpenVisualSearch: () -> Unit,
     onUnlockHiddenBarcode: () -> Unit = {},
     onReopenActiveSync: () -> Unit = {},
+    onTapUpdateIndicator: () -> Unit = {},
     onBadgeTapWhileActive: (MaintenanceSyncBadgeState) -> Unit = {},
     isMeshEnabled: Boolean = false,
     connectedPeersCount: Int = 0,
@@ -1807,6 +1837,7 @@ private fun PosTopBarWithCategoriesAndSearch(
                         maintenanceSyncBadgeState = maintenanceSyncBadgeState,
                         onUnlockHiddenBarcode = onUnlockHiddenBarcode,
                         onReopenActiveSync = onReopenActiveSync,
+                        onTapUpdateIndicator = onTapUpdateIndicator,
                         onBadgeTapWhileActive = onBadgeTapWhileActive
                     )
 
@@ -1992,6 +2023,7 @@ private fun PosTopBarWithCategoriesAndSearch(
                         maintenanceSyncBadgeState = maintenanceSyncBadgeState,
                         onUnlockHiddenBarcode = onUnlockHiddenBarcode,
                         onReopenActiveSync = onReopenActiveSync,
+                        onTapUpdateIndicator = onTapUpdateIndicator,
                         onBadgeTapWhileActive = onBadgeTapWhileActive
                     )
 
@@ -2224,12 +2256,76 @@ private fun PixelArtSpinningGreenApple(modifier: Modifier = Modifier) {
     }
 }
 
+private fun resolveTopLeftBadgeState(
+    syncBadge: MaintenanceSyncBadgeState,
+    updateState: AppUpdateUiState
+): MaintenanceSyncBadgeState {
+    if (syncBadge.phase != MaintenanceSyncBadgePhase.IDLE) return syncBadge
+    val release = updateState.release
+    return when (updateState.phase) {
+        AppUpdatePhase.DOWNLOADING -> {
+            val done = updateState.downloadedBytes.coerceAtLeast(0L)
+            val total = updateState.totalBytes.coerceAtLeast(0L)
+            val hasTotal = total > 0L
+            val fraction = if (hasTotal) (done.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+            val tagLabel = release?.tagName?.let { " $it" }.orEmpty()
+            val message = if (hasTotal) {
+                val pct = (fraction * 100).toInt()
+                "Downloading$tagLabel… ${NearbyMeshManager.formatTransferBytes(done)} / ${NearbyMeshManager.formatTransferBytes(total)} ($pct%)"
+            } else {
+                "Downloading$tagLabel… ${NearbyMeshManager.formatTransferBytes(done)}"
+            }
+            MaintenanceSyncBadgeState(
+                phase = MaintenanceSyncBadgePhase.APP_UPDATE_DOWNLOADING,
+                sessionId = (release?.tagName ?: "update").hashCode().toLong(),
+                progressFraction = fraction,
+                hasKnownTotalBytes = hasTotal,
+                statusMessage = message
+            )
+        }
+        AppUpdatePhase.ERROR -> {
+            if (updateState.startedFromIndicator && release != null && !updateState.showDialog) {
+                MaintenanceSyncBadgeState(
+                    phase = MaintenanceSyncBadgePhase.ERROR,
+                    sessionId = System.nanoTime(),
+                    statusMessage = updateState.statusMessage ?: "Update download failed"
+                )
+            } else {
+                syncBadge
+            }
+        }
+        AppUpdatePhase.READY_TO_INSTALL,
+        AppUpdatePhase.NEEDS_INSTALL_PERMISSION -> {
+            if (release != null) {
+                MaintenanceSyncBadgeState(
+                    phase = MaintenanceSyncBadgePhase.APP_UPDATE_READY_TO_INSTALL,
+                    statusMessage = "Update ${release.tagName} ready — tap to install"
+                )
+            } else {
+                syncBadge
+            }
+        }
+        AppUpdatePhase.AVAILABLE -> {
+            if (release != null) {
+                MaintenanceSyncBadgeState(
+                    phase = MaintenanceSyncBadgePhase.APP_UPDATE_AVAILABLE,
+                    statusMessage = "Update ${release.tagName} available — tap to download"
+                )
+            } else {
+                syncBadge
+            }
+        }
+        else -> syncBadge
+    }
+}
+
 @Composable
 private fun TotalItemsSavedBadge(
     totalCount: Int,
     maintenanceSyncBadgeState: MaintenanceSyncBadgeState = MaintenanceSyncBadgeState(),
     onUnlockHiddenBarcode: () -> Unit = {},
     onReopenActiveSync: () -> Unit = {},
+    onTapUpdateIndicator: () -> Unit = {},
     onBadgeTapWhileActive: (MaintenanceSyncBadgeState) -> Unit = {}
 ) {
     var swipeDownCount by remember { mutableStateOf(0) }
@@ -2256,13 +2352,24 @@ private fun TotalItemsSavedBadge(
     LaunchedEffect(maintenanceSyncBadgeState) {
         val prev = smoothedState
         val next = maintenanceSyncBadgeState
+        val isUpdateTransition = prev.phase == MaintenanceSyncBadgePhase.APP_UPDATE_AVAILABLE ||
+            prev.phase == MaintenanceSyncBadgePhase.APP_UPDATE_DOWNLOADING ||
+            prev.phase == MaintenanceSyncBadgePhase.APP_UPDATE_READY_TO_INSTALL ||
+            next.phase == MaintenanceSyncBadgePhase.APP_UPDATE_AVAILABLE ||
+            next.phase == MaintenanceSyncBadgePhase.APP_UPDATE_DOWNLOADING ||
+            next.phase == MaintenanceSyncBadgePhase.APP_UPDATE_READY_TO_INSTALL
         val isPrevLoading = prev.phase == MaintenanceSyncBadgePhase.RECEIVING_SYNC ||
             prev.phase == MaintenanceSyncBadgePhase.SENDING_SYNC ||
             prev.phase == MaintenanceSyncBadgePhase.APPLYING_SYNC ||
             prev.phase == MaintenanceSyncBadgePhase.STATS_SYNCING ||
             prev.phase == MaintenanceSyncBadgePhase.SYNCING
 
-        if (prev.phase == MaintenanceSyncBadgePhase.IDLE &&
+        if (isUpdateTransition) {
+            if (prev.phase == MaintenanceSyncBadgePhase.IDLE && next.phase != MaintenanceSyncBadgePhase.IDLE) {
+                circularEnteredAtMs = System.currentTimeMillis()
+            }
+            smoothedState = next
+        } else if (prev.phase == MaintenanceSyncBadgePhase.IDLE &&
             next.phase == MaintenanceSyncBadgePhase.RECEIVING_SYNC &&
             !next.hasKnownTotalBytes
         ) {
@@ -2299,6 +2406,7 @@ private fun TotalItemsSavedBadge(
     val isCompletedGroup = phase == MaintenanceSyncBadgePhase.COMPLETED || phase == MaintenanceSyncBadgePhase.COMPLETED_DOUBLE
     val isError = phase == MaintenanceSyncBadgePhase.ERROR
     val successGreen = Color(0xFF16A34A)
+    val updateAccent = Color(0xFFE58A00)
     val errorColor = MaterialTheme.colorScheme.error
     val badgeSizeDp = 50.dp
     val cornerRadius by animateDpAsState(
@@ -2309,7 +2417,11 @@ private fun TotalItemsSavedBadge(
     val surfaceBgColor by animateColorAsState(
         targetValue = when {
             isError -> errorColor.copy(alpha = 0.16f)
-            isCompletedGroup -> successGreen.copy(alpha = 0.16f)
+            isCompletedGroup || phase == MaintenanceSyncBadgePhase.APP_UPDATE_READY_TO_INSTALL ->
+                successGreen.copy(alpha = 0.16f)
+            phase == MaintenanceSyncBadgePhase.APP_UPDATE_AVAILABLE ||
+                phase == MaintenanceSyncBadgePhase.APP_UPDATE_DOWNLOADING ->
+                updateAccent.copy(alpha = 0.14f)
             phase == MaintenanceSyncBadgePhase.RECEIVING_SYNC ||
                 phase == MaintenanceSyncBadgePhase.APPLYING_SYNC -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.12f)
             phase == MaintenanceSyncBadgePhase.SENDING_SYNC ||
@@ -2331,7 +2443,10 @@ private fun TotalItemsSavedBadge(
             MaintenanceSyncBadgePhase.APPLYING_SYNC,
             MaintenanceSyncBadgePhase.COMPLETED,
             MaintenanceSyncBadgePhase.COMPLETED_DOUBLE,
-            MaintenanceSyncBadgePhase.ERROR -> Color.Transparent
+            MaintenanceSyncBadgePhase.ERROR,
+            MaintenanceSyncBadgePhase.APP_UPDATE_AVAILABLE,
+            MaintenanceSyncBadgePhase.APP_UPDATE_DOWNLOADING,
+            MaintenanceSyncBadgePhase.APP_UPDATE_READY_TO_INSTALL -> Color.Transparent
         },
         animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
         label = "badgeBorderColor"
@@ -2355,17 +2470,24 @@ private fun TotalItemsSavedBadge(
         modifier = Modifier
             .height(badgeSizeDp)
             .widthIn(min = badgeSizeDp)
-            .pointerInput(smoothedState, onReopenActiveSync, onBadgeTapWhileActive) {
+            .pointerInput(smoothedState, onReopenActiveSync, onTapUpdateIndicator, onBadgeTapWhileActive) {
                 detectTapGestures(
                     onTap = {
-                        if (smoothedState.phase != MaintenanceSyncBadgePhase.IDLE) {
-                            if (smoothedState.isReopenableSync) {
-                                onReopenActiveSync()
-                            } else {
-                                onBadgeTapWhileActive(smoothedState)
+                        when {
+                            smoothedState.phase == MaintenanceSyncBadgePhase.APP_UPDATE_AVAILABLE ||
+                                smoothedState.phase == MaintenanceSyncBadgePhase.APP_UPDATE_READY_TO_INSTALL -> {
+                                onTapUpdateIndicator()
                             }
-                        } else if (showSpinningApple) {
-                            showSpinningApple = false
+                            smoothedState.phase != MaintenanceSyncBadgePhase.IDLE -> {
+                                if (smoothedState.isReopenableSync) {
+                                    onReopenActiveSync()
+                                } else {
+                                    onBadgeTapWhileActive(smoothedState)
+                                }
+                            }
+                            showSpinningApple -> {
+                                showSpinningApple = false
+                            }
                         }
                     },
                     onLongPress = {
@@ -2959,6 +3081,197 @@ private fun TotalItemsSavedBadge(
                                 color = primaryColor
                             )
                         }
+                    }
+                }
+
+                MaintenanceSyncBadgePhase.APP_UPDATE_AVAILABLE -> {
+                    val pulseTransition = rememberInfiniteTransition(label = "appUpdateAvailablePulse")
+                    val ringAlpha by pulseTransition.animateFloat(
+                        initialValue = 0.35f,
+                        targetValue = 1f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 1400, easing = FastOutSlowInEasing),
+                            repeatMode = RepeatMode.Reverse
+                        ),
+                        label = "appUpdateRingAlpha"
+                    )
+                    val iconScale by pulseTransition.animateFloat(
+                        initialValue = 0.94f,
+                        targetValue = 1.08f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 1400, easing = FastOutSlowInEasing),
+                            repeatMode = RepeatMode.Reverse
+                        ),
+                        label = "appUpdateIconScale"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(badgeSizeDp)
+                            .testTag("app_update_available_badge"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val strokePx = 3.dp.toPx()
+                            val inset = strokePx / 2f
+                            drawArc(
+                                color = updateAccent.copy(alpha = ringAlpha),
+                                startAngle = 0f,
+                                sweepAngle = 360f,
+                                useCenter = false,
+                                topLeft = Offset(inset, inset),
+                                size = Size(size.width - strokePx, size.height - strokePx),
+                                style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Default.SystemUpdate,
+                            contentDescription = "Update available — tap to download",
+                            tint = updateAccent,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .scale(iconScale)
+                        )
+                    }
+                }
+
+                MaintenanceSyncBadgePhase.APP_UPDATE_DOWNLOADING -> {
+                    val trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                    key(smoothedState.sessionId) {
+                        val animatedProgress by animateFloatAsState(
+                            targetValue = smoothedState.progressFraction.coerceIn(0f, 1f),
+                            animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                            label = "appUpdateProgressArc"
+                        )
+                        val spinTransition = rememberInfiniteTransition(label = "appUpdateDownloadAnim")
+                        val startAngle by spinTransition.animateFloat(
+                            initialValue = 0f,
+                            targetValue = 360f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(durationMillis = 1200, easing = LinearEasing),
+                                repeatMode = RepeatMode.Restart
+                            ),
+                            label = "appUpdateSpinAngle"
+                        )
+                        val arrowBobDp by spinTransition.animateFloat(
+                            initialValue = -1.5f,
+                            targetValue = 1.5f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(durationMillis = 650, easing = FastOutSlowInEasing),
+                                repeatMode = RepeatMode.Reverse
+                            ),
+                            label = "appUpdateArrowBob"
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(badgeSizeDp)
+                                .testTag("app_update_downloading_ring"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val strokePx = 3.dp.toPx()
+                                val inset = strokePx / 2f
+                                val arcSize = Size(size.width - strokePx, size.height - strokePx)
+                                drawArc(
+                                    color = trackColor,
+                                    startAngle = 0f,
+                                    sweepAngle = 360f,
+                                    useCenter = false,
+                                    topLeft = Offset(inset, inset),
+                                    size = arcSize,
+                                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                                )
+                                if (smoothedState.hasKnownTotalBytes) {
+                                    if (animatedProgress > 0f) {
+                                        drawArc(
+                                            color = updateAccent,
+                                            startAngle = -90f,
+                                            sweepAngle = 360f * animatedProgress,
+                                            useCenter = false,
+                                            topLeft = Offset(inset, inset),
+                                            size = arcSize,
+                                            style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                                        )
+                                    }
+                                } else {
+                                    drawArc(
+                                        color = updateAccent,
+                                        startAngle = startAngle - 90f,
+                                        sweepAngle = 115f,
+                                        useCenter = false,
+                                        topLeft = Offset(inset, inset),
+                                        size = arcSize,
+                                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                                    )
+                                }
+                            }
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Download,
+                                    contentDescription = "Downloading update",
+                                    tint = updateAccent,
+                                    modifier = Modifier
+                                        .size(if (smoothedState.hasKnownTotalBytes) 11.dp else 18.dp)
+                                        .offset(y = arrowBobDp.dp)
+                                )
+                                if (smoothedState.hasKnownTotalBytes) {
+                                    Text(
+                                        text = "${(animatedProgress * 100).toInt()}%",
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 10.sp,
+                                        lineHeight = 10.5.sp,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        style = LocalTextStyle.current.copy(
+                                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                        ),
+                                        color = updateAccent
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                MaintenanceSyncBadgePhase.APP_UPDATE_READY_TO_INSTALL -> {
+                    val pulseTransition = rememberInfiniteTransition(label = "appUpdateReadyPulse")
+                    val ringAlpha by pulseTransition.animateFloat(
+                        initialValue = 0.45f,
+                        targetValue = 1f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 1400, easing = FastOutSlowInEasing),
+                            repeatMode = RepeatMode.Reverse
+                        ),
+                        label = "appUpdateReadyRingAlpha"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(badgeSizeDp)
+                            .testTag("app_update_ready_badge"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val strokePx = 3.dp.toPx()
+                            val inset = strokePx / 2f
+                            drawArc(
+                                color = successGreen.copy(alpha = ringAlpha),
+                                startAngle = 0f,
+                                sweepAngle = 360f,
+                                useCenter = false,
+                                topLeft = Offset(inset, inset),
+                                size = Size(size.width - strokePx, size.height - strokePx),
+                                style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Default.SystemUpdate,
+                            contentDescription = "Update ready — tap to install",
+                            tint = successGreen,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
 

@@ -36,6 +36,7 @@ import com.example.util.NearbyPermissionsHelper
 import com.example.util.ScanSoundPlayer
 import com.example.util.VisualFeatureExtractor
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -265,6 +266,24 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _appUpdateState = MutableStateFlow(com.example.util.AppUpdateUiState())
     val appUpdateState: StateFlow<com.example.util.AppUpdateUiState> = _appUpdateState.asStateFlow()
+
+    private val isAutoUpdateCheckInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
+    private var indicatorUpdateErrorResetJob: Job? = null
+
+    private fun savePendingUpdateRelease(release: com.example.util.GitHubReleaseInfo?) {
+        if (release == null) {
+            prefs.edit().remove("pending_app_update_json_v1").apply()
+        } else {
+            prefs.edit()
+                .putString("pending_app_update_json_v1", com.example.util.GitHubAppUpdater.serializeReleaseInfo(release))
+                .apply()
+        }
+    }
+
+    private fun loadPendingUpdateRelease(): com.example.util.GitHubReleaseInfo? =
+        com.example.util.GitHubAppUpdater.deserializeReleaseInfo(
+            prefs.getString("pending_app_update_json_v1", null)
+        )
 
     private var lastAutoUpdateCheckMs: Long
         get() = prefs.getLong("last_auto_update_check_ms_v1", 0L)
@@ -744,14 +763,20 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.purgeExpiredRecentlyDeletedItems()
         }
-        if (autoCheckUpdatesFlow.value) {
-            val now = System.currentTimeMillis()
-            if (now - lastAutoUpdateCheckMs >= com.example.util.GitHubAppUpdater.AUTO_CHECK_INTERVAL_MS) {
-                viewModelScope.launch(Dispatchers.IO) {
-                    runUpdateCheck(isManual = false)
-                }
+        val savedRelease = loadPendingUpdateRelease()
+        if (savedRelease != null) {
+            if (com.example.util.GitHubAppUpdater.isNewerVersion(savedRelease.tagName, com.example.BuildConfig.VERSION_NAME)) {
+                _appUpdateState.value = com.example.util.AppUpdateUiState(
+                    phase = com.example.util.AppUpdatePhase.AVAILABLE,
+                    release = savedRelease,
+                    showDialog = false
+                )
+            } else {
+                savePendingUpdateRelease(null)
+                com.example.util.GitHubAppUpdater.clearCachedUpdateApks(getApplication())
             }
         }
+        checkForUpdatesIfDue()
         viewModelScope.launch(Dispatchers.Default) {
             var lastPrewarmedFingerprint: Int? = null
             combine(repository.allItems, smartPhotoLoadingEnabledFlow) { items, smartPhotoLoading ->
@@ -1221,6 +1246,27 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         ScanSoundPlayer.playSoftClick()
     }
 
+    fun checkForUpdatesIfDue() {
+        if (!autoCheckUpdatesFlow.value) return
+        val currentPhase = _appUpdateState.value.phase
+        if (currentPhase == com.example.util.AppUpdatePhase.CHECKING ||
+            currentPhase == com.example.util.AppUpdatePhase.DOWNLOADING ||
+            currentPhase == com.example.util.AppUpdatePhase.AVAILABLE ||
+            currentPhase == com.example.util.AppUpdatePhase.READY_TO_INSTALL ||
+            currentPhase == com.example.util.AppUpdatePhase.NEEDS_INSTALL_PERMISSION
+        ) return
+        val now = System.currentTimeMillis()
+        if (now - lastAutoUpdateCheckMs < com.example.util.GitHubAppUpdater.AUTO_CHECK_INTERVAL_MS) return
+        if (!isAutoUpdateCheckInFlight.compareAndSet(false, true)) return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                runUpdateCheck(isManual = false)
+            } finally {
+                isAutoUpdateCheckInFlight.set(false)
+            }
+        }
+    }
+
     fun checkForUpdatesManual() {
         if (_appUpdateState.value.phase == com.example.util.AppUpdatePhase.CHECKING ||
             _appUpdateState.value.phase == com.example.util.AppUpdatePhase.DOWNLOADING
@@ -1245,21 +1291,41 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         } catch (t: Throwable) {
             com.example.util.UpdateCheckResult.Error(t.message ?: "Unable to check for updates.") to cachedUpdateEtag
         }
-        lastAutoUpdateCheckMs = System.currentTimeMillis()
-        if (!newEtag.isNullOrBlank()) {
-            cachedUpdateEtag = newEtag
-        }
         when (result) {
             is com.example.util.UpdateCheckResult.UpdateAvailable -> {
+                lastAutoUpdateCheckMs = System.currentTimeMillis()
+                if (!newEtag.isNullOrBlank()) {
+                    cachedUpdateEtag = newEtag
+                }
+                savePendingUpdateRelease(result.release)
                 _appUpdateState.value = com.example.util.AppUpdateUiState(
                     phase = com.example.util.AppUpdatePhase.AVAILABLE,
                     release = result.release,
-                    showDialog = true
+                    showDialog = isManual
                 )
             }
-            com.example.util.UpdateCheckResult.UpToDate,
-            com.example.util.UpdateCheckResult.NotModified -> {
+            com.example.util.UpdateCheckResult.UpToDate -> {
+                lastAutoUpdateCheckMs = System.currentTimeMillis()
+                if (!newEtag.isNullOrBlank()) {
+                    cachedUpdateEtag = newEtag
+                }
+                savePendingUpdateRelease(null)
                 if (isManual) {
+                    _appUpdateState.value = com.example.util.AppUpdateUiState(
+                        phase = com.example.util.AppUpdatePhase.UP_TO_DATE,
+                        statusMessage = "Up to date (v$currentVersion)",
+                        showDialog = false
+                    )
+                } else if (_appUpdateState.value.phase != com.example.util.AppUpdatePhase.DOWNLOADING) {
+                    _appUpdateState.value = com.example.util.AppUpdateUiState()
+                }
+            }
+            com.example.util.UpdateCheckResult.NotModified -> {
+                lastAutoUpdateCheckMs = System.currentTimeMillis()
+                if (!newEtag.isNullOrBlank()) {
+                    cachedUpdateEtag = newEtag
+                }
+                if (isManual && _appUpdateState.value.release == null) {
                     _appUpdateState.value = com.example.util.AppUpdateUiState(
                         phase = com.example.util.AppUpdatePhase.UP_TO_DATE,
                         statusMessage = "Up to date (v$currentVersion)",
@@ -1296,16 +1362,71 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         _appUpdateState.value = current.copy(phase = nextPhase, showDialog = false)
     }
 
-    fun startDownloadUpdate() {
+    fun consumePendingAutoInstall(context: Context) {
+        if (!_appUpdateState.value.pendingAutoInstall) return
+        _appUpdateState.value = _appUpdateState.value.copy(pendingAutoInstall = false)
+        installDownloadedUpdate(context)
+    }
+
+    fun onUpdateIndicatorTapped(context: Context) {
+        val current = _appUpdateState.value
+        when (current.phase) {
+            com.example.util.AppUpdatePhase.AVAILABLE -> {
+                ScanSoundPlayer.playSoftClick()
+                startDownloadUpdate(fromIndicator = true)
+            }
+            com.example.util.AppUpdatePhase.READY_TO_INSTALL -> {
+                ScanSoundPlayer.playSoftClick()
+                installDownloadedUpdate(context)
+            }
+            com.example.util.AppUpdatePhase.NEEDS_INSTALL_PERMISSION -> {
+                ScanSoundPlayer.playSoftClick()
+                if (com.example.util.GitHubAppUpdater.canInstallPackages(context)) {
+                    installDownloadedUpdate(context)
+                } else {
+                    _appUpdateState.value = current.copy(showDialog = true)
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    fun onAppResumedForPendingInstall(context: Context) {
+        val current = _appUpdateState.value
+        if (current.phase == com.example.util.AppUpdatePhase.NEEDS_INSTALL_PERMISSION &&
+            !current.downloadedApkPath.isNullOrBlank() &&
+            com.example.util.GitHubAppUpdater.canInstallPackages(context)
+        ) {
+            _appUpdateState.value = current.copy(
+                phase = com.example.util.AppUpdatePhase.READY_TO_INSTALL,
+                showDialog = false,
+                pendingAutoInstall = true
+            )
+        }
+    }
+
+    fun startDownloadUpdate(fromIndicator: Boolean = false) {
         val release = _appUpdateState.value.release ?: return
-        val downloadUrl = release.apkDownloadUrl ?: return
+        indicatorUpdateErrorResetJob?.cancel()
+        val downloadUrl = release.apkDownloadUrl
+        if (downloadUrl.isNullOrBlank()) {
+            _appUpdateState.value = _appUpdateState.value.copy(
+                phase = com.example.util.AppUpdatePhase.AVAILABLE,
+                showDialog = true,
+                startedFromIndicator = false,
+                pendingAutoInstall = false
+            )
+            return
+        }
         if (_appUpdateState.value.phase == com.example.util.AppUpdatePhase.DOWNLOADING) return
         _appUpdateState.value = _appUpdateState.value.copy(
             phase = com.example.util.AppUpdatePhase.DOWNLOADING,
             downloadedBytes = 0L,
             totalBytes = release.apkSizeBytes,
-            statusMessage = null,
-            showDialog = true
+            statusMessage = "Downloading ${release.tagName}…",
+            showDialog = !fromIndicator,
+            startedFromIndicator = fromIndicator,
+            pendingAutoInstall = false
         )
         viewModelScope.launch(Dispatchers.IO) {
             try {
@@ -1322,21 +1443,52 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
                 val needsPermission = !com.example.util.GitHubAppUpdater.canInstallPackages(getApplication())
-                _appUpdateState.value = _appUpdateState.value.copy(
-                    phase = if (needsPermission) {
-                        com.example.util.AppUpdatePhase.NEEDS_INSTALL_PERMISSION
-                    } else {
-                        com.example.util.AppUpdatePhase.READY_TO_INSTALL
-                    },
-                    downloadedApkPath = apkFile.absolutePath,
-                    showDialog = true
-                )
+                _appUpdateState.value = if (needsPermission) {
+                    _appUpdateState.value.copy(
+                        phase = com.example.util.AppUpdatePhase.NEEDS_INSTALL_PERMISSION,
+                        downloadedApkPath = apkFile.absolutePath,
+                        showDialog = true,
+                        pendingAutoInstall = false
+                    )
+                } else {
+                    _appUpdateState.value.copy(
+                        phase = com.example.util.AppUpdatePhase.READY_TO_INSTALL,
+                        downloadedApkPath = apkFile.absolutePath,
+                        showDialog = false,
+                        pendingAutoInstall = true,
+                        statusMessage = "Update ${release.tagName} ready — tap to install"
+                    )
+                }
             } catch (t: Throwable) {
-                _appUpdateState.value = _appUpdateState.value.copy(
-                    phase = com.example.util.AppUpdatePhase.ERROR,
-                    statusMessage = t.message?.takeIf { it.isNotBlank() } ?: "Download failed.",
-                    showDialog = true
-                )
+                val errMsg = t.message?.takeIf { it.isNotBlank() } ?: "Download failed."
+                if (fromIndicator) {
+                    _appUpdateState.value = _appUpdateState.value.copy(
+                        phase = com.example.util.AppUpdatePhase.ERROR,
+                        statusMessage = errMsg,
+                        showDialog = false,
+                        pendingAutoInstall = false
+                    )
+                    indicatorUpdateErrorResetJob = viewModelScope.launch {
+                        delay(2600L)
+                        val latest = _appUpdateState.value
+                        if (latest.phase == com.example.util.AppUpdatePhase.ERROR &&
+                            latest.release != null &&
+                            !latest.showDialog
+                        ) {
+                            _appUpdateState.value = latest.copy(
+                                phase = com.example.util.AppUpdatePhase.AVAILABLE,
+                                statusMessage = null
+                            )
+                        }
+                    }
+                } else {
+                    _appUpdateState.value = _appUpdateState.value.copy(
+                        phase = com.example.util.AppUpdatePhase.ERROR,
+                        statusMessage = errMsg,
+                        showDialog = true,
+                        pendingAutoInstall = false
+                    )
+                }
             }
         }
     }
@@ -1345,13 +1497,14 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         val apkPath = _appUpdateState.value.downloadedApkPath ?: return
         val apkFile = java.io.File(apkPath)
         if (!apkFile.exists()) {
-            startDownloadUpdate()
+            startDownloadUpdate(fromIndicator = _appUpdateState.value.startedFromIndicator)
             return
         }
         if (!com.example.util.GitHubAppUpdater.canInstallPackages(context)) {
             _appUpdateState.value = _appUpdateState.value.copy(
                 phase = com.example.util.AppUpdatePhase.NEEDS_INSTALL_PERMISSION,
-                showDialog = true
+                showDialog = true,
+                pendingAutoInstall = false
             )
             try {
                 context.startActivity(com.example.util.GitHubAppUpdater.createInstallPermissionIntent(context))
@@ -1363,13 +1516,15 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
             context.startActivity(com.example.util.GitHubAppUpdater.createInstallApkIntent(context, apkFile))
             _appUpdateState.value = _appUpdateState.value.copy(
                 phase = com.example.util.AppUpdatePhase.READY_TO_INSTALL,
-                showDialog = false
+                showDialog = false,
+                pendingAutoInstall = false
             )
         } catch (t: Throwable) {
             _appUpdateState.value = _appUpdateState.value.copy(
                 phase = com.example.util.AppUpdatePhase.ERROR,
                 statusMessage = t.message?.takeIf { it.isNotBlank() } ?: "Could not open installer.",
-                showDialog = true
+                showDialog = true,
+                pendingAutoInstall = false
             )
         }
     }

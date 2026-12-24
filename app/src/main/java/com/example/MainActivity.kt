@@ -121,6 +121,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         posViewModel.onScreenOn()
+        posViewModel.checkForUpdatesIfDue()
+        posViewModel.onAppResumedForPendingInstall(this)
         if (com.example.util.NearbyPermissionsHelper.isBluetoothEnabled(this)) {
             posViewModel.onBluetoothEnabled()
         } else {

@@ -119,6 +119,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QrCode
@@ -1662,42 +1663,6 @@ fun ThemeSettingsModal(
                                             )
                                         }
                                     }
-
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(settingCardHeight)
-                                            .clickable { onSetAutoCheckUpdates(!autoCheckUpdates) }
-                                            .padding(horizontal = 12.dp)
-                                            .testTag("settings_auto_check_updates_row"),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = "Auto-Check Updates",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        Box(
-                                            modifier = Modifier.height(28.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Switch(
-                                                checked = autoCheckUpdates,
-                                                onCheckedChange = onSetAutoCheckUpdates,
-                                                colors = highContrastSwitchColors(),
-                                                modifier = Modifier
-                                                    .scale(0.80f)
-                                                    .testTag("settings_auto_check_updates_toggle")
-                                            )
-                                        }
-                                    }
                                 }
                             }
 
@@ -2530,6 +2495,59 @@ fun ThemeSettingsModal(
                                         contentDescription = "Open Recently Deleted",
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+
+                            // 6b. Auto-Check Updates (GitHub Releases)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(settingCardHeight)
+                                    .clip(settingCardShape)
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .border(
+                                        width = 1.dp,
+                                        color = MaterialTheme.colorScheme.outline,
+                                        shape = settingCardShape
+                                    )
+                                    .clickable { onSetAutoCheckUpdates(!autoCheckUpdates) }
+                                    .padding(horizontal = 10.dp)
+                                    .testTag("settings_auto_check_updates_row"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.SystemUpdate,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = "Auto-Check Updates",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier.height(28.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Switch(
+                                        checked = autoCheckUpdates,
+                                        onCheckedChange = onSetAutoCheckUpdates,
+                                        colors = highContrastSwitchColors(),
+                                        modifier = Modifier
+                                            .scale(0.80f)
+                                            .testTag("settings_auto_check_updates_toggle")
                                     )
                                 }
                             }

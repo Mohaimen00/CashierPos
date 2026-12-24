@@ -717,7 +717,10 @@ enum class MaintenanceSyncBadgePhase {
     APPLYING_SYNC,
     COMPLETED,
     COMPLETED_DOUBLE,
-    ERROR
+    ERROR,
+    APP_UPDATE_AVAILABLE,
+    APP_UPDATE_DOWNLOADING,
+    APP_UPDATE_READY_TO_INSTALL
 }
 
 data class MaintenanceSyncBadgeState(

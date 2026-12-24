@@ -86,6 +86,33 @@ class ExampleRobolectricTest {
   }
 
   @Test
+  fun `github app updater release info round trip serialization handles invalid input`() {
+    val original = com.example.util.GitHubReleaseInfo(
+      tagName = "v2.8.0",
+      versionName = "2.8.0",
+      releaseNotes = "Bug fixes & improvements",
+      apkDownloadUrl = "https://github.com/Mohaimen00/CashierPos/releases/download/v2.8.0/app.apk",
+      apkFileName = "app.apk",
+      apkSizeBytes = 12345678L,
+      htmlUrl = "https://github.com/Mohaimen00/CashierPos/releases/tag/v2.8.0"
+    )
+    val json = com.example.util.GitHubAppUpdater.serializeReleaseInfo(original)
+    val decoded = com.example.util.GitHubAppUpdater.deserializeReleaseInfo(json)
+    assertEquals(original, decoded)
+
+    val noApk = original.copy(apkDownloadUrl = null)
+    val decodedNoApk = com.example.util.GitHubAppUpdater.deserializeReleaseInfo(
+      com.example.util.GitHubAppUpdater.serializeReleaseInfo(noApk)
+    )
+    assertEquals(noApk, decodedNoApk)
+
+    org.junit.Assert.assertNull(com.example.util.GitHubAppUpdater.deserializeReleaseInfo(null))
+    org.junit.Assert.assertNull(com.example.util.GitHubAppUpdater.deserializeReleaseInfo("   "))
+    org.junit.Assert.assertNull(com.example.util.GitHubAppUpdater.deserializeReleaseInfo("{not json"))
+    org.junit.Assert.assertNull(com.example.util.GitHubAppUpdater.deserializeReleaseInfo("""{"tagName":""}"""))
+  }
+
+  @Test
   fun `restricted shared barcode payload serialization preserves no-save and screenshot restriction`() {
     val restrictedPayload = com.example.mesh.SharedBarcodePayload(
       barcode = "9876543210987",

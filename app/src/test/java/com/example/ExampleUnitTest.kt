@@ -140,6 +140,7 @@ class ExampleUnitTest {
         org.junit.Assert.assertTrue(com.example.util.GitHubAppUpdater.isNewerVersion("2.7.10", "2.7.3"))
         org.junit.Assert.assertFalse(com.example.util.GitHubAppUpdater.isNewerVersion("v2.7.3", "2.7.3"))
         org.junit.Assert.assertFalse(com.example.util.GitHubAppUpdater.isNewerVersion("2.6.9", "2.7.3"))
+        assertEquals(12L * 60L * 60L * 1000L, com.example.util.GitHubAppUpdater.AUTO_CHECK_INTERVAL_MS)
     }
 
     @Test

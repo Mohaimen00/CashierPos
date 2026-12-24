@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Hub
@@ -52,6 +53,7 @@ import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Spellcheck
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Translate
@@ -283,9 +285,9 @@ fun AppGuideContent(
                                     icon = Icons.Default.DoneAll,
                                     title = if (isArabic) "حالات المزامنة والضغط للمعاينة" else "Live Sync States & Tap-to-Peek",
                                     description = if (isArabic) {
-                                        "يتحوّل عدّاد المنتجات في أعلى اليسار إلى مؤشر دائري يوضّح حالة الإحصائيات، أو إرسال المزامنة (↑%) أو انتظار تأكيد المستلم، أو استلامها (↓%)، أو التحقق والتطبيق، أو أوامر الصيانة (X/N)، أو النجاح (✓/✓✓)، أو الخطأ/الرفض (! باللون الأحمر لمدة ثانيتين). انقر على المؤشر أثناء المزامنة المُصغّرة لإعادة فتح نافذتها، أو أثناء أي حالة أخرى لعرض رسالة الحالة المختصرة."
+                                        "يتحوّل عدّاد المنتجات في أعلى اليسار إلى مؤشر دائري يوضّح حالة الإحصائيات، أو إرسال المزامنة (↑%) أو انتظار تأكيد المستلم، أو استلامها (↓%)، أو التحقق والتطبيق، أو أوامر الصيانة (X/N)، أو النجاح (✓/✓✓)، أو الخطأ/الرفض (! باللون الأحمر لمدة ثانيتين). كما يبقى رمز التحديث باللون الكهرماني ظاهراً عند توفر إصدار جديد حتى تقوم بالتحديث: انقر عليه لبدء التنزيل مباشرةً بحلقة تقدم (↓%) وفتح المثبّت تلقائياً عند الانتهاء (أو يبقى باللون الأخضر «جاهز للتثبيت» إذا ألغيت التثبيت). انقر على المؤشر أثناء المزامنة المُصغّرة لإعادة فتح نافذتها، أو أثناء أي حالة أخرى لعرض رسالة الحالة المختصرة."
                                     } else {
-                                        "The top-left item counter smoothly morphs into a circular status indicator for stats sync, outgoing sync (↑%) and awaiting confirmation, incoming sync (↓%), unpacking/applying, admin calls (X/N), success (✓/✓✓), or errors/declines (red ! for 2s). Tap it while an outgoing sync is minimized to reopen its panel, or during any other active/error state to peek at the status message."
+                                        "The top-left item counter smoothly morphs into a circular status indicator for stats sync, outgoing sync (↑%) and awaiting confirmation, incoming sync (↓%), unpacking/applying, admin calls (X/N), success (✓/✓✓), or errors/declines (red ! for 2s). When an app update is available, a pulsing amber update icon stays visible until you update: tap it to download directly with a live progress ring (↓%) and auto-open the installer when done (or stay green as Ready to Install if cancelled). Tap the indicator while an outgoing sync is minimized to reopen its panel, or during any other active/error state to peek at the status message."
                                     },
                                     illustration = { TopLeftIndicatorStatesIllustration() }
                                 )
@@ -413,9 +415,9 @@ fun AppGuideContent(
                                     icon = Icons.Default.Spellcheck,
                                     title = if (isArabic) "تحمّل الأخطاء الإملائية" else "Typo Tolerance",
                                     description = if (isArabic) {
-                                        "من Advanced Settings يمكنك تحديد عدد الأحرف المسموح بالخطأ فيها (من 0 إلى 3) ليجد البحث المنتج حتى مع وجود خطأ بسيط في الكتابة."
+                                        "من Advanced Settings يمكنك تحديد عدد الأحرف المسموح بالخطأ فيها (من 0 إلى 4) ليجد البحث المنتج حتى مع وجود خطأ بسيط في الكتابة."
                                     } else {
-                                        "In Advanced Settings, adjust Search Typo Character Count (0–3) so slightly misspelled product names still match."
+                                        "In Advanced Settings, adjust Search Typo Character Count (0–4) so slightly misspelled product names still match."
                                     }
                                 ),
                                 GuideTipItem(
@@ -509,6 +511,15 @@ fun AppGuideContent(
                                         "استخدم زر Sync في الإعدادات لمزامنة الحقول المختارة لاسلكياً عبر حزمة سريعة واحدة. يمكنك تصغير نافذة الإرسال أثناء المزامنة بزر (—) في الأعلى وإعادة فتحها بالنقر على مؤشر التقدم (↑%) في الشريط العلوي، وللإلغاء استخدم Cancel Sync في الأسفل. على جهاز المستلم تظهر نافذة المراجعة أسفل الشريط العلوي لإبقاء المؤشر ظاهراً، وبحجم ممدّد ليسهل الوصول لزرّي Decline و Apply (n). أو استخدم Export / Import لحفظ نسخة احتياطية كاملة في ملف."
                                     } else {
                                         "Use Sync in Settings to wirelessly merge chosen fields in one fast archive. While sending, minimize the panel with the top-right (—) button and reopen it by tapping the top-left indicator (↑%), or tap Cancel Sync at the bottom to abort. On the receiver, the review panel sits below the top bar so the indicator stays visible, and stretches to the bottom for easy access to Decline and Apply (n). Or use Export / Import for a full backup file."
+                                    }
+                                ),
+                                GuideTipItem(
+                                    icon = Icons.Default.SystemUpdate,
+                                    title = if (isArabic) "التحديثات المباشرة من GitHub" else "In-App Updates (GitHub Releases)",
+                                    description = if (isArabic) {
+                                        "يتحقق التطبيق تلقائياً وبصمت كل 12 ساعة عند فتح التطبيق أو العودة إليه (مع إعادة المحاولة تلقائياً إذا كان الجهاز غير متصل). عند توفر إصدار جديد، يظهر مؤشر التحديث باللون الكهرماني أعلى اليسار ويبقى حتى يتم التحديث: انقر عليه للتنزيل المباشر مع حركة تقدم وفتح مثبّت Android تلقائياً عند الانتهاء. كما يمكنك التحقق يدوياً وعرض ملاحظات الإصدار من Settings $ARABIC_NAV_ARROW Check for Updates، أو إيقاف التحقق التلقائي من Auto-Check Updates داخل Advanced Settings. تبقى بيانات المنتجات والإحصائيات محلية بالكامل، ويُستخدم الإنترنت للتحديثات فقط."
+                                    } else {
+                                        "The app silently checks GitHub Releases every 12 hours on launch or resume (retrying next time if offline). When an update is found, a persistent amber update icon appears in the top-left indicator until you update: tap it to download directly with a live progress animation and auto-open Android's installer when done. You can also check manually and view release notes via Settings → Check for Updates, or toggle Auto-Check Updates in Advanced Settings. All catalog, analytics, and sync data stays strictly offline; internet is used solely for updates."
                                     }
                                 )
                             )
@@ -1267,6 +1278,126 @@ private fun TopLeftIndicatorStatesIllustration() {
                                     modifier = Modifier.size(14.dp)
                                 )
                             }
+                        }
+                    }
+                }
+            }
+
+            // Row 3: Update Available, Downloading Update ↓%, Ready to Install
+            val updateAmber = Color(0xFFE58A00)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                IndicatorLegendItem(label = "Update\nAvailable", modifier = Modifier.weight(1f)) {
+                    Surface(
+                        shape = CircleShape,
+                        color = updateAmber.copy(alpha = 0.14f),
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val strokePx = 2.5.dp.toPx()
+                                val inset = strokePx / 2f
+                                drawArc(
+                                    color = updateAmber,
+                                    startAngle = 0f,
+                                    sweepAngle = 360f,
+                                    useCenter = false,
+                                    topLeft = Offset(inset, inset),
+                                    size = Size(size.width - strokePx, size.height - strokePx),
+                                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Default.SystemUpdate,
+                                contentDescription = null,
+                                tint = updateAmber,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+
+                IndicatorLegendItem(label = "Update\nDownload ↓%", modifier = Modifier.weight(1f)) {
+                    Surface(
+                        shape = CircleShape,
+                        color = updateAmber.copy(alpha = 0.14f),
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val strokePx = 2.5.dp.toPx()
+                                val inset = strokePx / 2f
+                                val arcSize = Size(size.width - strokePx, size.height - strokePx)
+                                drawArc(
+                                    color = trackColor,
+                                    startAngle = 0f,
+                                    sweepAngle = 360f,
+                                    useCenter = false,
+                                    topLeft = Offset(inset, inset),
+                                    size = arcSize,
+                                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                                )
+                                drawArc(
+                                    color = updateAmber,
+                                    startAngle = -90f,
+                                    sweepAngle = 152f,
+                                    useCenter = false,
+                                    topLeft = Offset(inset, inset),
+                                    size = arcSize,
+                                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                                )
+                            }
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Download,
+                                    contentDescription = null,
+                                    tint = updateAmber,
+                                    modifier = Modifier.size(9.dp)
+                                )
+                                Text(
+                                    text = "42%",
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 7.5.sp,
+                                    lineHeight = 8.sp,
+                                    color = updateAmber
+                                )
+                            }
+                        }
+                    }
+                }
+
+                IndicatorLegendItem(label = "Ready to\nInstall", modifier = Modifier.weight(1f)) {
+                    Surface(
+                        shape = CircleShape,
+                        color = successGreen.copy(alpha = 0.16f),
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val strokePx = 2.5.dp.toPx()
+                                val inset = strokePx / 2f
+                                drawArc(
+                                    color = successGreen,
+                                    startAngle = 0f,
+                                    sweepAngle = 360f,
+                                    useCenter = false,
+                                    topLeft = Offset(inset, inset),
+                                    size = Size(size.width - strokePx, size.height - strokePx),
+                                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Default.SystemUpdate,
+                                contentDescription = null,
+                                tint = successGreen,
+                                modifier = Modifier.size(16.dp)
+                            )
                         }
                     }
                 }
