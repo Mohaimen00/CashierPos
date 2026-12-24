@@ -4,21 +4,21 @@
 
 <p>
   <a href="https://github.com/Mohaimen00/CashierPos/releases/latest">
-    <img src="https://img.shields.io/github/v/release/Mohaimen00/CashierPos?style=for-the-badge&amp;label=Release&amp;labelColor=161822&amp;color=FF1E6E" alt="Latest Release" />
+    <img src="https://img.shields.io/github/v/release/Mohaimen00/CashierPos?style=for-the-badge&amp;label=Release&amp;labelColor=1A1A20&amp;color=2C5C8A" alt="Latest Release" />
   </a>
   <a href="https://github.com/Mohaimen00/CashierPos/releases">
-    <img src="https://img.shields.io/github/downloads/Mohaimen00/CashierPos/total?style=for-the-badge&amp;label=Downloads&amp;labelColor=161822&amp;color=22D3EE" alt="Total Downloads" />
+    <img src="https://img.shields.io/github/downloads/Mohaimen00/CashierPos/total?style=for-the-badge&amp;label=Downloads&amp;labelColor=1A1A20&amp;color=1E6170" alt="Total Downloads" />
   </a>
-  <img src="https://img.shields.io/badge/Android-7.0%2B-10B981?style=for-the-badge&amp;labelColor=161822&amp;logo=android&amp;logoColor=white" alt="Android 7.0+" />
-  <img src="https://img.shields.io/badge/Data-100%25%20Offline-10B981?style=for-the-badge&amp;labelColor=161822" alt="100% Offline Data" />
+  <img src="https://img.shields.io/badge/Android-7.0%2B-2D6650?style=for-the-badge&amp;labelColor=1A1A20&amp;logo=android&amp;logoColor=white" alt="Android 7.0+" />
+  <img src="https://img.shields.io/badge/Data-100%25%20Offline-4F3E80?style=for-the-badge&amp;labelColor=1A1A20" alt="100% Offline Data" />
   <a href="LICENSE">
-    <img src="https://img.shields.io/github/license/Mohaimen00/CashierPos?style=for-the-badge&amp;labelColor=161822&amp;color=F59E0B" alt="GPL-3.0 License" />
+    <img src="https://img.shields.io/github/license/Mohaimen00/CashierPos?style=for-the-badge&amp;labelColor=1A1A20&amp;color=7D5628" alt="GPL-3.0 License" />
   </a>
 </p>
 
 <p>
   <a href="https://github.com/Mohaimen00/CashierPos/releases/latest">
-    <img src="https://img.shields.io/badge/Download_Latest_APK-GitHub_Releases-FF1E6E?style=for-the-badge&amp;logo=github&amp;logoColor=white" alt="Download Latest APK" />
+    <img src="https://img.shields.io/badge/Download_Latest_APK-GitHub_Releases-913655?style=for-the-badge&amp;labelColor=23232B&amp;logo=github&amp;logoColor=white" alt="Download Latest APK" />
   </a>
 </p>
 

@@ -3,152 +3,148 @@
   <desc id="wf-desc">Four-step workflow: Find in Seconds, Display and Scan Lock, Beam and Sync Offline, and Track Shift Stats.</desc>
   <defs>
     <linearGradient id="wf-bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0E1017" />
-      <stop offset="100%" stop-color="#151824" />
-    </linearGradient>
-    <linearGradient id="card-grad" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#1A1E2E" />
-      <stop offset="100%" stop-color="#151926" />
+      <stop offset="0%" stop-color="#121216" />
+      <stop offset="100%" stop-color="#17171D" />
     </linearGradient>
   </defs>
 
   <!-- Outer frame -->
-  <rect x="1" y="1" width="1198" height="318" rx="20" fill="url(#wf-bg)" stroke="#262B3D" stroke-width="2" />
+  <rect x="1" y="1" width="1198" height="318" rx="20" fill="url(#wf-bg)" stroke="#343440" stroke-width="1.5" />
 
   <!-- Section Eyebrow -->
   <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
-    <circle cx="44" cy="40" r="4" fill="#FF1E6E" />
-    <text x="58" y="44.5" font-size="13" font-weight="700" letter-spacing="1.4" fill="#94A3B8">HOW CASHIER POS WORKS — FROM SHELF TO CHECKOUT</text>
+    <circle cx="44" cy="40" r="3.5" fill="#A6A6B2" />
+    <text x="58" y="44.5" font-size="12.5" font-weight="600" letter-spacing="1.4" fill="#A6A6B2">HOW CASHIER POS WORKS — FROM SHELF TO CHECKOUT</text>
   </g>
 
-  <!-- Step 1: Find in Seconds (Cyan) -->
+  <!-- Step 1: Find in Seconds (Slate Blue) -->
   <g transform="translate(36, 72)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
-    <rect x="0" y="0" width="255" height="212" rx="16" fill="url(#card-grad)" stroke="#2B3147" stroke-width="1.5" />
-    <rect x="0" y="0" width="255" height="4" rx="2" fill="#22D3EE" />
+    <rect x="0" y="0" width="255" height="212" rx="16" fill="#1A1A20" stroke="#2E2E3A" stroke-width="1.2" />
+    <rect x="16" y="0" width="223" height="3" rx="1.5" fill="#88B2DB" />
 
     <!-- Step badge -->
-    <rect x="20" y="20" width="46" height="24" rx="12" fill="#22D3EE" fill-opacity="0.14" stroke="#22D3EE" stroke-opacity="0.45" stroke-width="1" />
-    <text x="43" y="36" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700" fill="#22D3EE">01</text>
+    <rect x="20" y="20" width="46" height="24" rx="12" fill="#213242" stroke="#88B2DB" stroke-opacity="0.35" stroke-width="1" />
+    <text x="43" y="36" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700" fill="#DFEEFC">01</text>
 
     <!-- Icon: Magnifying glass + mini barcode -->
     <g transform="translate(184, 18)">
-      <rect x="0" y="0" width="48" height="48" rx="12" fill="#0F172A" stroke="#22D3EE" stroke-opacity="0.35" stroke-width="1.2" />
-      <rect x="11" y="15" width="2.5" height="14" fill="#94A3B8" rx="0.5" />
-      <rect x="16" y="15" width="4" height="14" fill="#94A3B8" rx="0.5" />
-      <rect x="22" y="15" width="2" height="14" fill="#94A3B8" rx="0.5" />
-      <circle cx="24" cy="22" r="10" fill="#0F172A" fill-opacity="0.55" stroke="#22D3EE" stroke-width="2.4" />
-      <line x1="31.5" y1="29.5" x2="37.5" y2="35.5" stroke="#22D3EE" stroke-width="2.8" stroke-linecap="round" />
+      <rect x="0" y="0" width="48" height="48" rx="12" fill="#23232B" stroke="#2E2E3A" stroke-width="1" />
+      <rect x="11" y="15" width="2.5" height="14" fill="#737380" rx="0.5" />
+      <rect x="16" y="15" width="4" height="14" fill="#737380" rx="0.5" />
+      <rect x="22" y="15" width="2" height="14" fill="#737380" rx="0.5" />
+      <circle cx="24" cy="22" r="10" fill="#23232B" fill-opacity="0.55" stroke="#88B2DB" stroke-width="2.2" />
+      <line x1="31.5" y1="29.5" x2="37.5" y2="35.5" stroke="#88B2DB" stroke-width="2.4" stroke-linecap="round" />
     </g>
 
-    <text x="20" y="92" font-size="18.5" font-weight="700" fill="#F8FAFC">Find in Seconds</text>
-    <text x="20" y="120" font-size="13.5" fill="#CBD5E1">Camera scan, fuzzy AR/EN</text>
-    <text x="20" y="140" font-size="13.5" fill="#CBD5E1">search with typo &amp; synonym</text>
-    <text x="20" y="160" font-size="13.5" fill="#CBD5E1">support, or photo lookup.</text>
+    <text x="20" y="92" font-size="18.5" font-weight="700" fill="#ECECF0">Find in Seconds</text>
+    <text x="20" y="120" font-size="13.5" fill="#A6A6B2">Camera scan, fuzzy AR/EN</text>
+    <text x="20" y="140" font-size="13.5" fill="#A6A6B2">search with typo &amp; synonym</text>
+    <text x="20" y="160" font-size="13.5" fill="#A6A6B2">support, or photo lookup.</text>
 
-    <rect x="20" y="176" width="132" height="22" rx="6" fill="#22D3EE" fill-opacity="0.1" />
-    <text x="29" y="191" font-size="11" font-weight="600" fill="#67E8F9">Scan · Search · Photo</text>
+    <rect x="20" y="176" width="136" height="22" rx="6" fill="#213242" />
+    <text x="29" y="191" font-size="11" font-weight="500" fill="#DFEEFC">Scan · Search · Photo</text>
   </g>
 
   <!-- Connector 1->2 -->
   <g transform="translate(297, 178)">
-    <line x1="0" y1="0" x2="18" y2="0" stroke="#475569" stroke-width="2" stroke-linecap="round" />
-    <polyline points="12,-6 19,0 12,6" fill="none" stroke="#22D3EE" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+    <line x1="0" y1="0" x2="18" y2="0" stroke="#737380" stroke-width="1.6" stroke-linecap="round" />
+    <polyline points="12,-5.5 18.5,0 12,5.5" fill="none" stroke="#88B2DB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
   </g>
 
-  <!-- Step 2: Display & Scan Lock (Neon Pink) -->
+  <!-- Step 2: Display & Scan Lock (Muted Rose) -->
   <g transform="translate(327, 72)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
-    <rect x="0" y="0" width="255" height="212" rx="16" fill="url(#card-grad)" stroke="#2B3147" stroke-width="1.5" />
-    <rect x="0" y="0" width="255" height="4" rx="2" fill="#FF1E6E" />
+    <rect x="0" y="0" width="255" height="212" rx="16" fill="#1A1A20" stroke="#2E2E3A" stroke-width="1.2" />
+    <rect x="16" y="0" width="223" height="3" rx="1.5" fill="#DB8DA7" />
 
-    <rect x="20" y="20" width="46" height="24" rx="12" fill="#FF1E6E" fill-opacity="0.14" stroke="#FF1E6E" stroke-opacity="0.45" stroke-width="1" />
-    <text x="43" y="36" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700" fill="#FF6B9E">02</text>
+    <rect x="20" y="20" width="46" height="24" rx="12" fill="#40262F" stroke="#DB8DA7" stroke-opacity="0.35" stroke-width="1" />
+    <text x="43" y="36" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700" fill="#FBE2EA">02</text>
 
     <!-- Icon: Barcode + padlock -->
     <g transform="translate(184, 18)">
-      <rect x="0" y="0" width="48" height="48" rx="12" fill="#1F1220" stroke="#FF1E6E" stroke-opacity="0.4" stroke-width="1.2" />
-      <rect x="9" y="13" width="3" height="20" fill="#F8FAFC" rx="0.6" />
-      <rect x="14" y="13" width="1.8" height="20" fill="#F8FAFC" rx="0.5" />
-      <rect x="18" y="13" width="4" height="20" fill="#F8FAFC" rx="0.6" />
-      <rect x="24" y="13" width="2" height="20" fill="#F8FAFC" rx="0.5" />
-      <rect x="28" y="13" width="3.5" height="20" fill="#F8FAFC" rx="0.6" />
-      <line x1="7" y1="23" x2="35" y2="23" stroke="#FF1E6E" stroke-width="2" stroke-linecap="round" />
+      <rect x="0" y="0" width="48" height="48" rx="12" fill="#23232B" stroke="#2E2E3A" stroke-width="1" />
+      <rect x="9" y="13" width="3" height="20" fill="#ECECF0" rx="0.6" />
+      <rect x="14" y="13" width="1.8" height="20" fill="#ECECF0" rx="0.5" />
+      <rect x="18" y="13" width="4" height="20" fill="#ECECF0" rx="0.6" />
+      <rect x="24" y="13" width="2" height="20" fill="#ECECF0" rx="0.5" />
+      <rect x="28" y="13" width="3.5" height="20" fill="#ECECF0" rx="0.6" />
+      <line x1="7" y1="23" x2="35" y2="23" stroke="#DB8DA7" stroke-width="2" stroke-linecap="round" />
       <!-- mini lock badge -->
-      <rect x="27" y="27" width="14" height="11" rx="2.5" fill="#FF1E6E" />
-      <path d="M 30.5 27 L 30.5 24 A 3.5 3.5 0 0 1 37.5 24 L 37.5 27" fill="none" stroke="#FF6B9E" stroke-width="2" />
-      <circle cx="34" cy="32.5" r="1.4" fill="#FFFFFF" />
+      <rect x="27" y="27" width="14" height="11" rx="2.5" fill="#DB8DA7" />
+      <path d="M 30.5 27 L 30.5 24 A 3.5 3.5 0 0 1 37.5 24 L 37.5 27" fill="none" stroke="#DB8DA7" stroke-width="1.8" />
+      <circle cx="34" cy="32.5" r="1.4" fill="#121216" />
     </g>
 
-    <text x="20" y="92" font-size="18.5" font-weight="700" fill="#F8FAFC">Display &amp; Scan Lock</text>
-    <text x="20" y="120" font-size="13.5" fill="#CBD5E1">High-contrast barcode card.</text>
-    <text x="20" y="140" font-size="13.5" fill="#CBD5E1">Pull down to lock safely or</text>
-    <text x="20" y="160" font-size="13.5" fill="#CBD5E1">use Beam Tray Show Mode.</text>
+    <text x="20" y="92" font-size="18.5" font-weight="700" fill="#ECECF0">Display &amp; Scan Lock</text>
+    <text x="20" y="120" font-size="13.5" fill="#A6A6B2">High-contrast barcode card.</text>
+    <text x="20" y="140" font-size="13.5" fill="#A6A6B2">Pull down to lock safely or</text>
+    <text x="20" y="160" font-size="13.5" fill="#A6A6B2">use Beam Tray Show Mode.</text>
 
-    <rect x="20" y="176" width="150" height="22" rx="6" fill="#FF1E6E" fill-opacity="0.12" />
-    <text x="29" y="191" font-size="11" font-weight="600" fill="#FF85B3">Tap-Copy · Hold X Exit</text>
+    <rect x="20" y="176" width="152" height="22" rx="6" fill="#40262F" />
+    <text x="29" y="191" font-size="11" font-weight="500" fill="#FBE2EA">Tap-Copy · Hold X Exit</text>
   </g>
 
   <!-- Connector 2->3 -->
   <g transform="translate(588, 178)">
-    <line x1="0" y1="0" x2="18" y2="0" stroke="#475569" stroke-width="2" stroke-linecap="round" />
-    <polyline points="12,-6 19,0 12,6" fill="none" stroke="#FF1E6E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+    <line x1="0" y1="0" x2="18" y2="0" stroke="#737380" stroke-width="1.6" stroke-linecap="round" />
+    <polyline points="12,-5.5 18.5,0 12,5.5" fill="none" stroke="#DB8DA7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
   </g>
 
-  <!-- Step 3: Beam & Sync Offline (Emerald) -->
+  <!-- Step 3: Beam & Sync Offline (Sage Green) -->
   <g transform="translate(618, 72)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
-    <rect x="0" y="0" width="255" height="212" rx="16" fill="url(#card-grad)" stroke="#2B3147" stroke-width="1.5" />
-    <rect x="0" y="0" width="255" height="4" rx="2" fill="#10B981" />
+    <rect x="0" y="0" width="255" height="212" rx="16" fill="#1A1A20" stroke="#2E2E3A" stroke-width="1.2" />
+    <rect x="16" y="0" width="223" height="3" rx="1.5" fill="#88C2A8" />
 
-    <rect x="20" y="20" width="46" height="24" rx="12" fill="#10B981" fill-opacity="0.14" stroke="#10B981" stroke-opacity="0.45" stroke-width="1" />
-    <text x="43" y="36" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700" fill="#34D399">03</text>
+    <rect x="20" y="20" width="46" height="24" rx="12" fill="#20382F" stroke="#88C2A8" stroke-opacity="0.35" stroke-width="1" />
+    <text x="43" y="36" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700" fill="#DDF5EA">03</text>
 
     <!-- Icon: Twin phones + wireless wave -->
     <g transform="translate(184, 18)">
-      <rect x="0" y="0" width="48" height="48" rx="12" fill="#0D201D" stroke="#10B981" stroke-opacity="0.4" stroke-width="1.2" />
-      <rect x="9" y="13" width="12" height="22" rx="2.5" fill="none" stroke="#34D399" stroke-width="2" />
-      <rect x="27" y="13" width="12" height="22" rx="2.5" fill="none" stroke="#34D399" stroke-width="2" />
-      <path d="M 19 20 A 6 6 0 0 1 29 20" fill="none" stroke="#10B981" stroke-width="1.8" stroke-linecap="round" />
-      <path d="M 29 28 A 6 6 0 0 1 19 28" fill="none" stroke="#10B981" stroke-width="1.8" stroke-linecap="round" />
-      <circle cx="24" cy="24" r="1.8" fill="#A7F3D0" />
+      <rect x="0" y="0" width="48" height="48" rx="12" fill="#23232B" stroke="#2E2E3A" stroke-width="1" />
+      <rect x="9" y="13" width="12" height="22" rx="2.5" fill="none" stroke="#88C2A8" stroke-width="1.8" />
+      <rect x="27" y="13" width="12" height="22" rx="2.5" fill="none" stroke="#88C2A8" stroke-width="1.8" />
+      <path d="M 19 20 A 6 6 0 0 1 29 20" fill="none" stroke="#A4D4BE" stroke-width="1.6" stroke-linecap="round" />
+      <path d="M 29 28 A 6 6 0 0 1 19 28" fill="none" stroke="#A4D4BE" stroke-width="1.6" stroke-linecap="round" />
+      <circle cx="24" cy="24" r="1.8" fill="#DDF5EA" />
     </g>
 
-    <text x="20" y="92" font-size="18.5" font-weight="700" fill="#F8FAFC">Beam &amp; Sync Offline</text>
-    <text x="20" y="120" font-size="13.5" fill="#CBD5E1">Share items, Beam Trays,</text>
-    <text x="20" y="140" font-size="13.5" fill="#CBD5E1">or full catalog merges via</text>
-    <text x="20" y="160" font-size="13.5" fill="#CBD5E1">Bluetooth &amp; Wi-Fi Direct.</text>
+    <text x="20" y="92" font-size="18.5" font-weight="700" fill="#ECECF0">Beam &amp; Sync Offline</text>
+    <text x="20" y="120" font-size="13.5" fill="#A6A6B2">Share items, Beam Trays,</text>
+    <text x="20" y="140" font-size="13.5" fill="#A6A6B2">or full catalog merges via</text>
+    <text x="20" y="160" font-size="13.5" fill="#A6A6B2">Bluetooth &amp; Wi-Fi Direct.</text>
 
-    <rect x="20" y="176" width="146" height="22" rx="6" fill="#10B981" fill-opacity="0.12" />
-    <text x="29" y="191" font-size="11" font-weight="600" fill="#6EE7B7">Save New Only · P2P</text>
+    <rect x="20" y="176" width="146" height="22" rx="6" fill="#20382F" />
+    <text x="29" y="191" font-size="11" font-weight="500" fill="#DDF5EA">Save New Only · P2P</text>
   </g>
 
   <!-- Connector 3->4 -->
   <g transform="translate(879, 178)">
-    <line x1="0" y1="0" x2="18" y2="0" stroke="#475569" stroke-width="2" stroke-linecap="round" />
-    <polyline points="12,-6 19,0 12,6" fill="none" stroke="#10B981" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+    <line x1="0" y1="0" x2="18" y2="0" stroke="#737380" stroke-width="1.6" stroke-linecap="round" />
+    <polyline points="12,-5.5 18.5,0 12,5.5" fill="none" stroke="#88C2A8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
   </g>
 
-  <!-- Step 4: Track Shift Stats (Amber) -->
+  <!-- Step 4: Track Shift Stats (Warm Sand) -->
   <g transform="translate(909, 72)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
-    <rect x="0" y="0" width="255" height="212" rx="16" fill="url(#card-grad)" stroke="#2B3147" stroke-width="1.5" />
-    <rect x="0" y="0" width="255" height="4" rx="2" fill="#F59E0B" />
+    <rect x="0" y="0" width="255" height="212" rx="16" fill="#1A1A20" stroke="#2E2E3A" stroke-width="1.2" />
+    <rect x="16" y="0" width="223" height="3" rx="1.5" fill="#D9B284" />
 
-    <rect x="20" y="20" width="46" height="24" rx="12" fill="#F59E0B" fill-opacity="0.14" stroke="#F59E0B" stroke-opacity="0.45" stroke-width="1" />
-    <text x="43" y="36" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700" fill="#FBBF24">04</text>
+    <rect x="20" y="20" width="46" height="24" rx="12" fill="#3D2F20" stroke="#D9B284" stroke-opacity="0.35" stroke-width="1" />
+    <text x="43" y="36" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700" fill="#FBEBDA">04</text>
 
     <!-- Icon: Mini bar chart -->
     <g transform="translate(184, 18)">
-      <rect x="0" y="0" width="48" height="48" rx="12" fill="#211A0E" stroke="#F59E0B" stroke-opacity="0.4" stroke-width="1.2" />
-      <rect x="11" y="24" width="6" height="12" rx="1.5" fill="#F59E0B" fill-opacity="0.65" />
-      <rect x="21" y="16" width="6" height="20" rx="1.5" fill="#FBBF24" />
-      <rect x="31" y="11" width="6" height="25" rx="1.5" fill="#FCD34D" />
-      <line x1="9" y1="36" x2="39" y2="36" stroke="#92400E" stroke-width="1.5" stroke-linecap="round" />
+      <rect x="0" y="0" width="48" height="48" rx="12" fill="#23232B" stroke="#2E2E3A" stroke-width="1" />
+      <rect x="11" y="24" width="6" height="12" rx="1.5" fill="#D9B284" fill-opacity="0.6" />
+      <rect x="21" y="16" width="6" height="20" rx="1.5" fill="#D9B284" />
+      <rect x="31" y="11" width="6" height="25" rx="1.5" fill="#E6C8A5" />
+      <line x1="9" y1="36" x2="39" y2="36" stroke="#737380" stroke-width="1.4" stroke-linecap="round" />
     </g>
 
-    <text x="20" y="92" font-size="18.5" font-weight="700" fill="#F8FAFC">Track Shift Stats</text>
-    <text x="20" y="120" font-size="13.5" fill="#CBD5E1">Daily &amp; weekly scan charts</text>
-    <text x="20" y="140" font-size="13.5" fill="#CBD5E1">following your shift hours,</text>
-    <text x="20" y="160" font-size="13.5" fill="#CBD5E1">auto-synced on reconnect.</text>
+    <text x="20" y="92" font-size="18.5" font-weight="700" fill="#ECECF0">Track Shift Stats</text>
+    <text x="20" y="120" font-size="13.5" fill="#A6A6B2">Daily &amp; weekly scan charts</text>
+    <text x="20" y="140" font-size="13.5" fill="#A6A6B2">following your shift hours,</text>
+    <text x="20" y="160" font-size="13.5" fill="#A6A6B2">auto-synced on reconnect.</text>
 
-    <rect x="20" y="176" width="154" height="22" rx="6" fill="#F59E0B" fill-opacity="0.12" />
-    <text x="29" y="191" font-size="11" font-weight="600" fill="#FCD34D">Top Items · Shift Rules</text>
+    <rect x="20" y="176" width="154" height="22" rx="6" fill="#3D2F20" />
+    <text x="29" y="191" font-size="11" font-weight="500" fill="#FBEBDA">Top Items · Shift Rules</text>
   </g>
 </svg>
