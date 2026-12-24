@@ -6,6 +6,16 @@ An offline-first Android barcode management and point-of-sale companion built wi
 
 ---
 
+## Download Latest Release
+
+👉 **[Download Latest APK from GitHub Releases](https://github.com/Mohaimen00/CashierPos/releases/latest)**
+
+1. Open the link above and download the attached `.apk` file.
+2. Tap it on your Android device (**Android 7.0+** with Google Play Services).
+3. Allow **"Install unknown apps"** when prompted if it is your first time installing outside the Play Store.
+
+---
+
 ## Key Features
 
 - **Offline Barcode Catalog:** Create, edit, categorize, back up, and organize products with barcodes, prices, notes, and photos.
@@ -43,7 +53,9 @@ Sensitive room/store keys and local Admin PIN hashes are stored in `mesh_room_se
 
 ---
 
-## Building Locally
+## Building from Source (For Developers)
+
+> Regular users don't need this section—just use the **[Download Latest Release](https://github.com/Mohaimen00/CashierPos/releases/latest)** link above. This is only for developers who want to compile or modify the app themselves.
 
 ### Requirements
 - Android Studio (with JDK 11+ / Gradle 9.3+)
