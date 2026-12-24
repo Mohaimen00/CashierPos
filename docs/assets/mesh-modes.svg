@@ -1,0 +1,182 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 416" width="1200" height="416" role="img" aria-labelledby="mesh-title mesh-desc">
+  <title id="mesh-title">Offline Multi-Register Sync Modes</title>
+  <desc id="mesh-desc">Comparison diagram of Solo Mode, Peer Room, and Managed Store offline peer-to-peer sync modes.</desc>
+  <defs>
+    <linearGradient id="mesh-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0E1017" />
+      <stop offset="100%" stop-color="#151824" />
+    </linearGradient>
+    <linearGradient id="mode-card" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1A1E2E" />
+      <stop offset="100%" stop-color="#141824" />
+    </linearGradient>
+    <filter id="soft-pink" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Outer container -->
+  <rect x="1" y="1" width="1198" height="414" rx="20" fill="url(#mesh-bg)" stroke="#262B3D" stroke-width="2" />
+
+  <!-- Section header -->
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+    <circle cx="44" cy="36" r="4" fill="#22D3EE" />
+    <text x="58" y="40.5" font-size="13" font-weight="700" letter-spacing="1.4" fill="#94A3B8">OFFLINE MULTI-REGISTER SYNC — CHOOSE YOUR MODE</text>
+    <text x="1164" y="40.5" text-anchor="end" font-size="12" font-weight="600" fill="#64748B">Bluetooth + Wi-Fi Direct · No Router</text>
+  </g>
+
+  <!-- MODE 1: SOLO MODE (Emerald) -->
+  <g transform="translate(30, 62)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+    <rect x="0" y="0" width="364" height="292" rx="16" fill="url(#mode-card)" stroke="#2B3147" stroke-width="1.5" />
+    <rect x="0" y="0" width="364" height="4" rx="2" fill="#10B981" />
+
+    <!-- Header -->
+    <text x="24" y="34" font-size="20" font-weight="700" fill="#F8FAFC">Solo Mode</text>
+    <rect x="234" y="16" width="106" height="24" rx="12" fill="#10B981" fill-opacity="0.14" stroke="#10B981" stroke-opacity="0.45" stroke-width="1" />
+    <text x="287" y="32" text-anchor="middle" font-size="11" font-weight="700" fill="#6EE7B7">INSTANT START</text>
+
+    <!-- Diagram stage -->
+    <rect x="20" y="52" width="324" height="132" rx="12" fill="#0F131E" stroke="#22283A" stroke-width="1" />
+    <!-- Subtle halo -->
+    <circle cx="182" cy="112" r="44" fill="#10B981" fill-opacity="0.08" stroke="#10B981" stroke-opacity="0.22" stroke-width="1" stroke-dasharray="4 4" />
+    <!-- Single Phone -->
+    <rect x="160" y="76" width="44" height="72" rx="8" fill="#182030" stroke="#34D399" stroke-width="2.2" />
+    <line x1="175" y1="83" x2="189" y2="83" stroke="#475569" stroke-width="2" stroke-linecap="round" />
+    <!-- Tiny barcode bars on phone screen -->
+    <rect x="170" y="96" width="3" height="22" fill="#E2E8F0" rx="0.5" />
+    <rect x="175" y="96" width="2" height="22" fill="#E2E8F0" rx="0.5" />
+    <rect x="179" y="96" width="4" height="22" fill="#E2E8F0" rx="0.5" />
+    <rect x="185" y="96" width="2" height="22" fill="#E2E8F0" rx="0.5" />
+    <rect x="189" y="96" width="4" height="22" fill="#E2E8F0" rx="0.5" />
+    <line x1="168" y1="107" x2="196" y2="107" stroke="#10B981" stroke-width="1.8" />
+    <!-- Emerald check badge -->
+    <circle cx="204" cy="80" r="10" fill="#10B981" />
+    <polyline points="199.5,80 202.8,83.2 208.8,76.8" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+    <!-- Label pill -->
+    <rect x="114" y="156" width="136" height="20" rx="10" fill="#10B981" fill-opacity="0.14" />
+    <text x="182" y="170" text-anchor="middle" font-size="10.5" font-weight="600" fill="#6EE7B7">No Sign-In · No Setup</text>
+
+    <!-- Bullet points -->
+    <g font-size="13" fill="#CBD5E1">
+      <circle cx="30" cy="208" r="3" fill="#10B981" />
+      <text x="42" y="212.5">Full catalog, search &amp; shift analytics</text>
+      <circle cx="30" cy="234" r="3" fill="#10B981" />
+      <text x="42" y="238.5">Local Export / Import backup files</text>
+      <circle cx="30" cy="260" r="3" fill="#10B981" />
+      <text x="42" y="264.5">Zero network or pairing required</text>
+    </g>
+  </g>
+
+  <!-- MODE 2: PEER ROOM (Cyan) -->
+  <g transform="translate(418, 62)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+    <rect x="0" y="0" width="364" height="292" rx="16" fill="url(#mode-card)" stroke="#2B3147" stroke-width="1.5" />
+    <rect x="0" y="0" width="364" height="4" rx="2" fill="#22D3EE" />
+
+    <!-- Header -->
+    <text x="24" y="34" font-size="20" font-weight="700" fill="#F8FAFC">Peer Room</text>
+    <rect x="220" y="16" width="120" height="24" rx="12" fill="#22D3EE" fill-opacity="0.14" stroke="#22D3EE" stroke-opacity="0.45" stroke-width="1" />
+    <text x="280" y="32" text-anchor="middle" font-size="11" font-weight="700" fill="#67E8F9">EQUAL CASHIERS</text>
+
+    <!-- Diagram stage -->
+    <rect x="20" y="52" width="324" height="132" rx="12" fill="#0F131E" stroke="#22283A" stroke-width="1" />
+    <!-- Triangle P2P links -->
+    <line x1="182" y1="78" x2="106" y2="146" stroke="#22D3EE" stroke-width="2" stroke-opacity="0.7" />
+    <line x1="182" y1="78" x2="258" y2="146" stroke="#22D3EE" stroke-width="2" stroke-opacity="0.7" />
+    <line x1="106" y1="146" x2="258" y2="146" stroke="#22D3EE" stroke-width="2" stroke-opacity="0.7" />
+
+    <!-- Phone Top -->
+    <rect x="167" y="60" width="30" height="42" rx="6" fill="#182030" stroke="#22D3EE" stroke-width="2" />
+    <line x1="176" y1="66" x2="188" y2="66" stroke="#475569" stroke-width="1.5" stroke-linecap="round" />
+    <circle cx="182" cy="83" r="3" fill="#67E8F9" />
+
+    <!-- Phone Bottom-Left -->
+    <rect x="91" y="126" width="30" height="42" rx="6" fill="#182030" stroke="#22D3EE" stroke-width="2" />
+    <line x1="100" y1="132" x2="112" y2="132" stroke="#475569" stroke-width="1.5" stroke-linecap="round" />
+    <circle cx="106" cy="149" r="3" fill="#67E8F9" />
+
+    <!-- Phone Bottom-Right -->
+    <rect x="243" y="126" width="30" height="42" rx="6" fill="#182030" stroke="#22D3EE" stroke-width="2" />
+    <line x1="252" y1="132" x2="264" y2="132" stroke="#475569" stroke-width="1.5" stroke-linecap="round" />
+    <circle cx="258" cy="149" r="3" fill="#67E8F9" />
+
+    <!-- Central QR Room Code pill -->
+    <rect x="115" y="111" width="134" height="22" rx="11" fill="#0E1726" stroke="#22D3EE" stroke-width="1.2" />
+    <text x="182" y="126" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" font-weight="700" fill="#67E8F9">QR · XXXX-XXXX-XXXX</text>
+
+    <!-- Bullet points -->
+    <g font-size="13" fill="#CBD5E1">
+      <circle cx="30" cy="208" r="3" fill="#22D3EE" />
+      <text x="42" y="212.5">Shared isolated 12-char room code</text>
+      <circle cx="30" cy="234" r="3" fill="#22D3EE" />
+      <text x="42" y="238.5">Equal beaming &amp; wireless catalog sync</text>
+      <circle cx="30" cy="260" r="3" fill="#22D3EE" />
+      <text x="42" y="264.5">No admin hierarchy or PIN needed</text>
+    </g>
+  </g>
+
+  <!-- MODE 3: MANAGED STORE (Neon Pink + Amber) -->
+  <g transform="translate(806, 62)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+    <rect x="0" y="0" width="364" height="292" rx="16" fill="url(#mode-card)" stroke="#2B3147" stroke-width="1.5" />
+    <rect x="0" y="0" width="364" height="4" rx="2" fill="#FF1E6E" />
+
+    <!-- Header -->
+    <text x="24" y="34" font-size="20" font-weight="700" fill="#F8FAFC">Managed Store</text>
+    <rect x="210" y="16" width="130" height="24" rx="12" fill="#FF1E6E" fill-opacity="0.14" stroke="#FF1E6E" stroke-opacity="0.45" stroke-width="1" />
+    <text x="275" y="32" text-anchor="middle" font-size="11" font-weight="700" fill="#FF85B3">MULTI-ADMIN HUB</text>
+
+    <!-- Diagram stage -->
+    <rect x="20" y="52" width="324" height="132" rx="12" fill="#0F131E" stroke="#22283A" stroke-width="1" />
+
+    <!-- Solid Pink Star links (Admin Hub -> Cashiers) -->
+    <line x1="176" y1="90" x2="96" y2="144" stroke="#FF1E6E" stroke-width="2.4" filter="url(#soft-pink)" />
+    <line x1="188" y1="90" x2="268" y2="144" stroke="#FF1E6E" stroke-width="2.4" filter="url(#soft-pink)" />
+
+    <!-- Dashed Cyan Direct Fallback link (Cashier <-> Cashier) -->
+    <line x1="112" y1="150" x2="252" y2="150" stroke="#22D3EE" stroke-width="2" stroke-dasharray="5 5" />
+
+    <!-- Admin Hub Phone (top) -->
+    <rect x="165" y="59" width="34" height="45" rx="7" fill="#211A1E" stroke="#F59E0B" stroke-width="2.2" />
+    <!-- Mini shield on admin screen -->
+    <path d="M 182 70 L 190 73.5 L 190 80.5 Q 190 87 182 90.5 Q 174 87 174 80.5 L 174 73.5 Z" fill="#F59E0B" fill-opacity="0.25" stroke="#FBBF24" stroke-width="1.5" />
+    <!-- PIN + Signed Keys pill beside hub -->
+    <rect x="210" y="64" width="118" height="22" rx="11" fill="#F59E0B" fill-opacity="0.14" stroke="#F59E0B" stroke-opacity="0.5" stroke-width="1" />
+    <text x="269" y="78.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FCD34D">PIN + Signed Keys</text>
+
+    <!-- Cashier Phone Left -->
+    <rect x="81" y="126" width="30" height="42" rx="6" fill="#182030" stroke="#FF6B9E" stroke-width="2" />
+    <line x1="90" y1="132" x2="102" y2="132" stroke="#475569" stroke-width="1.5" stroke-linecap="round" />
+    <circle cx="96" cy="149" r="3" fill="#FF85B3" />
+
+    <!-- Cashier Phone Right -->
+    <rect x="253" y="126" width="30" height="42" rx="6" fill="#182030" stroke="#FF6B9E" stroke-width="2" />
+    <line x1="262" y1="132" x2="274" y2="132" stroke="#475569" stroke-width="1.5" stroke-linecap="round" />
+    <circle cx="268" cy="149" r="3" fill="#FF85B3" />
+
+    <!-- Fallback label pill -->
+    <rect x="115" y="159" width="134" height="19" rx="9.5" fill="#0E1726" stroke="#22D3EE" stroke-opacity="0.5" stroke-width="1" />
+    <text x="182" y="172" text-anchor="middle" font-size="9.2" font-weight="600" fill="#67E8F9">Auto Direct Fallback (~2.5s)</text>
+
+    <!-- Bullet points -->
+    <g font-size="13" fill="#CBD5E1">
+      <circle cx="30" cy="208" r="3" fill="#FF1E6E" />
+      <text x="42" y="212.5">Multi-admin backup clone QRs</text>
+      <circle cx="30" cy="234" r="3" fill="#FF1E6E" />
+      <text x="42" y="238.5">Signed remote edit/delete &amp; ban sync</text>
+      <circle cx="30" cy="260" r="3" fill="#FF1E6E" />
+      <text x="42" y="264.5">Auto hub relay + offline peer fallback</text>
+    </g>
+  </g>
+
+  <!-- Footer safety bar -->
+  <g transform="translate(30, 368)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+    <rect x="0" y="0" width="1140" height="32" rx="10" fill="#111622" stroke="#252D40" stroke-width="1" />
+    <text x="570" y="20.5" text-anchor="middle" font-size="12.5" fill="#CBD5E1">
+      <tspan font-weight="700" fill="#34D399">Safe Room Switching:</tspan>
+      <tspan> Leaving or changing rooms never deletes your local items, categories, keywords, or scan analytics.</tspan>
+    </text>
+  </g>
+</svg>

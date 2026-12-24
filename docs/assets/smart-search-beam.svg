@@ -1,0 +1,153 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 326" width="1200" height="326" role="img" aria-labelledby="ssb-title ssb-desc">
+  <title id="ssb-title">Smart Bilingual Search and Cashier Speed Gestures</title>
+  <desc id="ssb-desc">Two-panel illustration showing typo-tolerant Arabic and English search with numeral normalization and photo lookup alongside cashier speed gestures.</desc>
+  <defs>
+    <linearGradient id="ssb-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0E1017" />
+      <stop offset="100%" stop-color="#151824" />
+    </linearGradient>
+    <linearGradient id="panel-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#181C2A" />
+      <stop offset="100%" stop-color="#141724" />
+    </linearGradient>
+  </defs>
+
+  <!-- Outer container -->
+  <rect x="1" y="1" width="1198" height="324" rx="20" fill="url(#ssb-bg)" stroke="#262B3D" stroke-width="2" />
+
+  <!-- LEFT PANEL: Smart Bilingual & Visual Search -->
+  <g transform="translate(28, 24)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+    <rect x="0" y="0" width="558" height="278" rx="16" fill="url(#panel-grad)" stroke="#2B3147" stroke-width="1.5" />
+
+    <!-- Header -->
+    <circle cx="24" cy="28" r="4" fill="#22D3EE" />
+    <text x="36" y="32.5" font-size="13" font-weight="700" letter-spacing="1.2" fill="#67E8F9">SMART BILINGUAL &amp; VISUAL SEARCH</text>
+
+    <!-- Stylized Search Bar -->
+    <g transform="translate(22, 48)">
+      <rect x="0" y="0" width="514" height="44" rx="12" fill="#0E111B" stroke="#22D3EE" stroke-opacity="0.45" stroke-width="1.4" />
+      <!-- Camera / Photo Search badge inside left -->
+      <rect x="8" y="8" width="28" height="28" rx="8" fill="#A855F7" fill-opacity="0.18" stroke="#A855F7" stroke-opacity="0.5" stroke-width="1" />
+      <rect x="15" y="17" width="14" height="10" rx="2" fill="none" stroke="#D8B4FE" stroke-width="1.6" />
+      <circle cx="22" cy="22" r="2.6" fill="none" stroke="#D8B4FE" stroke-width="1.5" />
+      <path d="M 18 17 L 19.5 14.8 L 24.5 14.8 L 26 17" fill="none" stroke="#D8B4FE" stroke-width="1.3" stroke-linejoin="round" />
+
+      <text x="48" y="27" font-size="14" fill="#64748B">Search name, barcode, or photo...</text>
+
+      <!-- Clear icon -->
+      <circle cx="490" cy="22" r="10" fill="#1E293B" />
+      <path d="M 486.5 18.5 L 493.5 25.5 M 493.5 18.5 L 486.5 25.5" stroke="#94A3B8" stroke-width="1.6" stroke-linecap="round" />
+    </g>
+
+    <!-- Row 1: Typo Tolerance -->
+    <g transform="translate(22, 108)">
+      <rect x="0" y="0" width="514" height="40" rx="10" fill="#111420" stroke="#252B3E" stroke-width="1" />
+      <text x="14" y="24.5" font-size="12.5" font-weight="600" fill="#94A3B8">Typo Tolerance (0–4)</text>
+
+      <rect x="192" y="8" width="90" height="24" rx="6" fill="#1E2436" stroke="#334155" stroke-width="1" />
+      <text x="237" y="24" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" fill="#F8FAFC">shampo</text>
+
+      <text x="297" y="24.5" text-anchor="middle" font-size="14" font-weight="700" fill="#22D3EE">&#8594;</text>
+
+      <rect x="312" y="8" width="96" height="24" rx="6" fill="#10B981" fill-opacity="0.14" stroke="#10B981" stroke-opacity="0.45" stroke-width="1" />
+      <text x="360" y="24" text-anchor="middle" font-size="12.5" font-weight="600" fill="#6EE7B7">Shampoo</text>
+
+      <rect x="422" y="9" width="80" height="22" rx="11" fill="#10B981" fill-opacity="0.16" />
+      <text x="462" y="23.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#34D399">MATCHED</text>
+    </g>
+
+    <!-- Row 2: Eastern / Western Numerals (separate text nodes for BiDi safety) -->
+    <g transform="translate(22, 156)">
+      <rect x="0" y="0" width="514" height="40" rx="10" fill="#111420" stroke="#252B3E" stroke-width="1" />
+      <text x="14" y="24.5" font-size="12.5" font-weight="600" fill="#94A3B8">Numeral Normalization</text>
+
+      <rect x="192" y="8" width="90" height="24" rx="6" fill="#1E2436" stroke="#334155" stroke-width="1" />
+      <text x="237" y="24" text-anchor="middle" font-size="13.5" font-weight="600" fill="#F8FAFC">٦٢٨١</text>
+
+      <text x="297" y="24.5" text-anchor="middle" font-size="14" font-weight="700" fill="#22D3EE">&#8594;</text>
+
+      <rect x="312" y="8" width="96" height="24" rx="6" fill="#22D3EE" fill-opacity="0.14" stroke="#22D3EE" stroke-opacity="0.45" stroke-width="1" />
+      <text x="360" y="24" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" font-weight="700" fill="#67E8F9">6281</text>
+
+      <rect x="422" y="9" width="80" height="22" rx="11" fill="#22D3EE" fill-opacity="0.14" />
+      <text x="462" y="23.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#22D3EE">UNIFIED</text>
+    </g>
+
+    <!-- Row 3: Synonym Groups (separate text nodes for BiDi safety) -->
+    <g transform="translate(22, 204)">
+      <rect x="0" y="0" width="514" height="40" rx="10" fill="#111420" stroke="#252B3E" stroke-width="1" />
+      <text x="14" y="24.5" font-size="12.5" font-weight="600" fill="#94A3B8">Synonym Groups</text>
+
+      <rect x="192" y="8" width="90" height="24" rx="6" fill="#1E2436" stroke="#334155" stroke-width="1" />
+      <text x="237" y="24" text-anchor="middle" font-size="13.5" font-weight="600" fill="#F8FAFC">حليب</text>
+
+      <text x="297" y="24.5" text-anchor="middle" font-size="14" font-weight="700" fill="#A855F7">&#8596;</text>
+
+      <rect x="312" y="8" width="96" height="24" rx="6" fill="#A855F7" fill-opacity="0.16" stroke="#A855F7" stroke-opacity="0.45" stroke-width="1" />
+      <text x="360" y="24" text-anchor="middle" font-size="12.5" font-weight="600" fill="#D8B4FE">Milk</text>
+
+      <rect x="422" y="9" width="80" height="22" rx="11" fill="#A855F7" fill-opacity="0.16" />
+      <text x="462" y="23.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#C084FC">LINKED</text>
+    </g>
+
+    <!-- Bottom tag -->
+    <text x="279" y="264" text-anchor="middle" font-size="11.5" font-weight="500" fill="#94A3B8">+ On-device visual photo search &amp; decode barcodes directly from your gallery</text>
+  </g>
+
+  <!-- RIGHT PANEL: Cashier Speed Gestures -->
+  <g transform="translate(614, 24)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+    <rect x="0" y="0" width="558" height="278" rx="16" fill="url(#panel-grad)" stroke="#2B3147" stroke-width="1.5" />
+
+    <!-- Header -->
+    <circle cx="24" cy="28" r="4" fill="#FF1E6E" />
+    <text x="36" y="32.5" font-size="13" font-weight="700" letter-spacing="1.2" fill="#FF6B9E">CASHIER SPEED GESTURES &amp; SAFETY NET</text>
+
+    <!-- Gesture Card 1: HOLD BARCODE -->
+    <g transform="translate(22, 52)">
+      <rect x="0" y="0" width="514" height="46" rx="11" fill="#111420" stroke="#252B3E" stroke-width="1" />
+      <rect x="12" y="11" width="128" height="24" rx="6" fill="#FF1E6E" fill-opacity="0.16" stroke="#FF1E6E" stroke-opacity="0.5" stroke-width="1" />
+      <text x="76" y="27" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.8" font-weight="700" fill="#FF85B3">HOLD BARCODE</text>
+
+      <text x="156" y="27.5" font-size="14" font-weight="700" fill="#475569">&#8594;</text>
+
+      <text x="176" y="21" font-size="13.5" font-weight="700" fill="#F8FAFC">Instant Quick-Edit</text>
+      <text x="176" y="37" font-size="11.5" fill="#94A3B8">Jump straight to editing an item without opening preview first.</text>
+    </g>
+
+    <!-- Gesture Card 2: PULL DOWN -->
+    <g transform="translate(22, 106)">
+      <rect x="0" y="0" width="514" height="46" rx="11" fill="#111420" stroke="#252B3E" stroke-width="1" />
+      <rect x="12" y="11" width="128" height="24" rx="6" fill="#A855F7" fill-opacity="0.16" stroke="#A855F7" stroke-opacity="0.5" stroke-width="1" />
+      <text x="76" y="27" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.8" font-weight="700" fill="#D8B4FE">PULL DOWN</text>
+
+      <text x="156" y="27.5" font-size="14" font-weight="700" fill="#475569">&#8594;</text>
+
+      <text x="176" y="21" font-size="13.5" font-weight="700" fill="#F8FAFC">One-Way Scan Lock</text>
+      <text x="176" y="37" font-size="11.5" fill="#94A3B8">Blocks taps &amp; Back for safe scanning; hold X briefly to exit.</text>
+    </g>
+
+    <!-- Gesture Card 3: BEAM TRAY -->
+    <g transform="translate(22, 160)">
+      <rect x="0" y="0" width="514" height="46" rx="11" fill="#111420" stroke="#252B3E" stroke-width="1" />
+      <rect x="12" y="11" width="128" height="24" rx="6" fill="#22D3EE" fill-opacity="0.14" stroke="#22D3EE" stroke-opacity="0.48" stroke-width="1" />
+      <text x="76" y="27" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.8" font-weight="700" fill="#67E8F9">BEAM TRAY</text>
+
+      <text x="156" y="27.5" font-size="14" font-weight="700" fill="#475569">&#8594;</text>
+
+      <text x="176" y="21" font-size="13.5" font-weight="700" fill="#F8FAFC">Show Mode &amp; Save New Only</text>
+      <text x="176" y="37" font-size="11.5" fill="#94A3B8">Flip queued items for scanning or save missing barcodes only.</text>
+    </g>
+
+    <!-- Gesture Card 4: SAFETY NET -->
+    <g transform="translate(22, 214)">
+      <rect x="0" y="0" width="514" height="46" rx="11" fill="#111420" stroke="#252B3E" stroke-width="1" />
+      <rect x="12" y="11" width="128" height="24" rx="6" fill="#10B981" fill-opacity="0.14" stroke="#10B981" stroke-opacity="0.48" stroke-width="1" />
+      <text x="76" y="27" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.8" font-weight="700" fill="#6EE7B7">SAFETY NET</text>
+
+      <text x="156" y="27.5" font-size="14" font-weight="700" fill="#475569">&#8594;</text>
+
+      <text x="176" y="21" font-size="13.5" font-weight="700" fill="#F8FAFC">24h Trash &amp; Dedup Cleaner</text>
+      <text x="176" y="37" font-size="11.5" fill="#94A3B8">Restore deleted items or merge duplicate barcodes with scan totals.</text>
+    </g>
+  </g>
+</svg>
