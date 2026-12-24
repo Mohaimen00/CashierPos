@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">Cashier POS</string>
+    <string name="search_hint">Search name or barcode…</string>
+    <string name="image_search_desc">Image Search</string>
+    <string name="clear_search_desc">Clear search</string>
+    <string name="nav_scan">Scan</string>
+    <string name="nav_create">Create</string>
+    <string name="nav_more">More</string>
+    <string name="empty_catalog_title">No Items Found</string>
+    <string name="menu_settings">Settings</string>
+</resources>
