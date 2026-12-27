@@ -13,6 +13,26 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
+data class BilingualReleaseNotes(
+    val english: String,
+    val arabic: String,
+    val hasArabicSection: Boolean
+)
+
+enum class ReleaseNoteCategory {
+    NEW_FEATURES,
+    IMPROVEMENTS,
+    BUG_FIXES,
+    SECURITY,
+    GENERAL
+}
+
+data class ReleaseNoteSection(
+    val title: String,
+    val category: ReleaseNoteCategory,
+    val items: List<String>
+)
+
 data class GitHubReleaseInfo(
     val tagName: String,
     val versionName: String,
@@ -68,6 +88,167 @@ object GitHubAppUpdater {
     private const val READ_TIMEOUT_MS = 8_000
     private const val DOWNLOAD_READ_TIMEOUT_MS = 30_000
     private const val MAX_REDIRECTS = 5
+    private val ARABIC_CHAR_REGEX = Regex("[\\u0600-\\u06FF]")
+    private val HEADING_REGEX = Regex("^#{1,6}\\s+(.+?)\\s*$")
+    private val STANDALONE_BOLD_HEADER_REGEX = Regex("^\\*\\*([^*\\n]+)\\*\\*:?$")
+    private val BULLET_REGEX = Regex("^(?:[-*+•]|\\d+[.)])\\s+(.+)$")
+    private val HORIZONTAL_RULE_REGEX = Regex("^(?:---+|\\*\\*\\*+|___+)$")
+    private val EXPLICIT_AR_MARKER_REGEX = Regex("^(?:---\\s*ar\\s*---|<!--\\s*ar\\s*-->)$", RegexOption.IGNORE_CASE)
+    private val EN_ONLY_HEADING_REGEX = Regex("^#{1,6}\\s*english\\s*$", RegexOption.IGNORE_CASE)
+    private val AR_ONLY_HEADING_REGEX = Regex("^#{1,6}\\s*(?:arabic|العربية|بالعربية|عربي)\\s*$", RegexOption.IGNORE_CASE)
+    private val AR_SECTION_HEADING_KEYWORDS = listOf("العربية", "بالعربية", "ما الجديد", "التحديثات", "التغييرات")
+
+    /**
+     * Splits GitHub release notes into English and Arabic parts using:
+     * 1. Explicit `---ar---` or `<!-- ar -->` standalone marker line.
+     * 2. Markdown heading containing Arabic release-note keywords (`العربية`, `ما الجديد`, etc.).
+     * 3. Standalone horizontal rule (`---` / `***`) separating non-Arabic content from Arabic content.
+     */
+    fun splitBilingualReleaseNotes(rawNotes: String): BilingualReleaseNotes {
+        val normalized = rawNotes.replace("\r\n", "\n").replace("\r", "\n").trim()
+        if (normalized.isEmpty()) {
+            return BilingualReleaseNotes(english = "", arabic = "", hasArabicSection = false)
+        }
+        val lines = normalized.lines()
+
+        // 1. Explicit standalone marker line (---ar--- or <!-- ar -->)
+        val explicitIdx = lines.indexOfFirst { EXPLICIT_AR_MARKER_REGEX.matches(it.trim()) }
+        if (explicitIdx >= 0) {
+            val en = stripLeadingEnglishHeading(lines.subList(0, explicitIdx)).joinToString("\n").trim()
+            val ar = stripLeadingArabicWrapperHeading(lines.subList(explicitIdx + 1, lines.size)).joinToString("\n").trim()
+            return BilingualReleaseNotes(english = en, arabic = ar, hasArabicSection = ar.isNotBlank())
+        }
+
+        // 2. Markdown heading indicating start of Arabic section
+        val headingIdx = lines.indexOfFirst { line ->
+            val match = HEADING_REGEX.matchEntire(line.trim()) ?: return@indexOfFirst false
+            val title = match.groupValues[1].trim()
+            AR_SECTION_HEADING_KEYWORDS.any { kw -> title.contains(kw, ignoreCase = true) }
+        }
+        if (headingIdx >= 0) {
+            val beforeLines = lines.subList(0, headingIdx)
+            val headingLine = lines[headingIdx].trim()
+            val afterLines = lines.subList(headingIdx + 1, lines.size)
+            val keepHeading = !AR_ONLY_HEADING_REGEX.matches(headingLine)
+            val arLines = if (keepHeading) listOf(headingLine) + afterLines else afterLines
+            val en = stripLeadingEnglishHeading(beforeLines).joinToString("\n").trim()
+            val ar = arLines.joinToString("\n").trim()
+            return BilingualReleaseNotes(english = en, arabic = ar, hasArabicSection = ar.isNotBlank())
+        }
+
+        // 3. Standalone horizontal rule (--- / ***) splitting non-Arabic above from Arabic below
+        for (i in lines.indices) {
+            if (!HORIZONTAL_RULE_REGEX.matches(lines[i].trim())) continue
+            val beforeText = lines.subList(0, i).joinToString("\n").trim()
+            val afterText = lines.subList(i + 1, lines.size).joinToString("\n").trim()
+            if (beforeText.isNotEmpty() && afterText.isNotEmpty() &&
+                !ARABIC_CHAR_REGEX.containsMatchIn(beforeText) &&
+                ARABIC_CHAR_REGEX.containsMatchIn(afterText)
+            ) {
+                val en = stripLeadingEnglishHeading(lines.subList(0, i)).joinToString("\n").trim()
+                val ar = stripLeadingArabicWrapperHeading(lines.subList(i + 1, lines.size)).joinToString("\n").trim()
+                return BilingualReleaseNotes(english = en, arabic = ar, hasArabicSection = ar.isNotBlank())
+            }
+        }
+
+        val cleaned = stripLeadingEnglishHeading(lines).joinToString("\n").trim()
+        return BilingualReleaseNotes(english = cleaned, arabic = "", hasArabicSection = false)
+    }
+
+    private fun stripLeadingEnglishHeading(lines: List<String>): List<String> {
+        val firstNonBlank = lines.indexOfFirst { it.isNotBlank() }
+        if (firstNonBlank < 0) return emptyList()
+        return if (EN_ONLY_HEADING_REGEX.matches(lines[firstNonBlank].trim())) {
+            lines.subList(firstNonBlank + 1, lines.size)
+        } else {
+            lines
+        }
+    }
+
+    private fun stripLeadingArabicWrapperHeading(lines: List<String>): List<String> {
+        val firstNonBlank = lines.indexOfFirst { it.isNotBlank() }
+        if (firstNonBlank < 0) return emptyList()
+        return if (AR_ONLY_HEADING_REGEX.matches(lines[firstNonBlank].trim())) {
+            lines.subList(firstNonBlank + 1, lines.size)
+        } else {
+            lines
+        }
+    }
+
+    fun classifyReleaseSectionCategory(title: String): ReleaseNoteCategory {
+        val lower = title.lowercase()
+        return when {
+            listOf("fix", "bug", "issue", "crash", "repair", "إصلاح", "اصلاح", "أخطاء", "اخطاء", "مشاكل", "حل")
+                .any { lower.contains(it) } -> ReleaseNoteCategory.BUG_FIXES
+            listOf("secur", "auth", "pin", "ban", "encrypt", "أمان", "امان", "حماية", "تشفير", "صلاحيات")
+                .any { lower.contains(it) } -> ReleaseNoteCategory.SECURITY
+            listOf("new", "feature", "added", "highlight", "جديد", "ميزات", "ميزة", "إضافة", "اضافة", "إضافات")
+                .any { lower.contains(it) } -> ReleaseNoteCategory.NEW_FEATURES
+            listOf("improv", "enhanc", "perf", "update", "change", "optim", "ui", "ux", "تحسين", "تطوير", "تحديث", "أداء", "اداء", "واجهة")
+                .any { lower.contains(it) } -> ReleaseNoteCategory.IMPROVEMENTS
+            else -> ReleaseNoteCategory.GENERAL
+        }
+    }
+
+    /**
+     * Parses Markdown-style release notes into categorized sections with bullet items,
+     * preserving inline `**bold**` and `` `code` `` markers for rich rendering.
+     */
+    fun parseReleaseNoteSections(markdown: String): List<ReleaseNoteSection> {
+        val normalized = markdown.replace("\r\n", "\n").replace("\r", "\n").trim()
+        if (normalized.isEmpty()) return emptyList()
+
+        val sections = mutableListOf<ReleaseNoteSection>()
+        var currentTitle = ""
+        val currentItems = mutableListOf<String>()
+
+        fun flushCurrent() {
+            if (currentItems.isNotEmpty()) {
+                sections.add(
+                    ReleaseNoteSection(
+                        title = currentTitle,
+                        category = classifyReleaseSectionCategory(currentTitle),
+                        items = currentItems.toList()
+                    )
+                )
+                currentItems.clear()
+            }
+        }
+
+        for (rawLine in normalized.lines()) {
+            val trimmed = rawLine.trim()
+            if (trimmed.isEmpty() || HORIZONTAL_RULE_REGEX.matches(trimmed)) {
+                continue
+            }
+
+            val headingMatch = HEADING_REGEX.matchEntire(trimmed)
+            if (headingMatch != null) {
+                flushCurrent()
+                currentTitle = headingMatch.groupValues[1]
+                    .trim()
+                    .removePrefix("**")
+                    .removeSuffix("**")
+                    .trim()
+                continue
+            }
+
+            val standaloneBold = STANDALONE_BOLD_HEADER_REGEX.matchEntire(trimmed)
+            if (standaloneBold != null) {
+                flushCurrent()
+                currentTitle = standaloneBold.groupValues[1].trim()
+                continue
+            }
+
+            val bulletMatch = BULLET_REGEX.matchEntire(trimmed)
+            if (bulletMatch != null) {
+                currentItems.add(bulletMatch.groupValues[1].trim())
+            } else {
+                currentItems.add(trimmed)
+            }
+        }
+        flushCurrent()
+        return sections
+    }
 
     fun normalizeVersionString(raw: String): String =
         raw.trim().removePrefix("v").removePrefix("V").trim()

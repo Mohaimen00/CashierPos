@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Top barcode bars (centered inside 66dp safe zone, y=34..52.5) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34.0,34.0h4.5v18.5h-4.5z M41.3,34.0h1.2v18.5h-1.2z M43.1,34.0h1.2v18.5h-1.2z M46.6,34.0h2.9v18.5h-2.9z M52.3,34.0h1.5v18.5h-1.5z M56.1,34.0h1.2v18.5h-1.2z M58.9,34.0h3.9v18.5h-3.9z M64.5,34.0h1.2v18.5h-1.2z M69.5,34.0h4.5v18.5h-4.5z" />
+
+    <!-- Bottom barcode bars below scan-line gap (y=55.5..69.1 / 74.0) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34.0,55.5h4.5v18.5h-4.5z M41.3,55.5h1.2v13.6h-1.2z M43.1,55.5h1.2v13.6h-1.2z M46.6,55.5h2.9v13.6h-2.9z M52.3,55.5h1.5v18.5h-1.5z M56.1,55.5h1.2v18.5h-1.2z M58.9,55.5h3.9v13.6h-3.9z M64.5,55.5h1.2v13.6h-1.2z M69.5,55.5h4.5v18.5h-4.5z" />
+</vector>

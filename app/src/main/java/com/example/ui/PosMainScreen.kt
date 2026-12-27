@@ -309,8 +309,6 @@ fun PosMainScreen(
             viewModel.openMeshRoomSetupModal()
         } else if (!NearbyPermissionsHelper.hasRequiredNearbyPermissions(context)) {
             pendingOpenMeshModal = andOpenModal
-            viewModel.setPendingEnableMeshOnBluetooth(true)
-            viewModel.setPendingEnableMeshOnWifi(true)
             nearbyPermissionsLauncher.launch(NearbyPermissionsHelper.getCoreRadioPermissions())
         } else {
             val btEnabled = NearbyPermissionsHelper.isBluetoothEnabled(context)

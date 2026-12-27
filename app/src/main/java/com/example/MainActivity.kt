@@ -123,6 +123,8 @@ class MainActivity : ComponentActivity() {
         posViewModel.onScreenOn()
         posViewModel.checkForUpdatesIfDue()
         posViewModel.onAppResumedForPendingInstall(this)
+        BeamNotificationHelper.setAppForegroundState(true, this)
+        com.example.mesh.NearbyMeshManager.getInstance(this).setAppForegroundState(true)
         if (com.example.util.NearbyPermissionsHelper.isBluetoothEnabled(this)) {
             posViewModel.onBluetoothEnabled()
         } else {
@@ -133,8 +135,6 @@ class MainActivity : ComponentActivity() {
         } else {
             posViewModel.onWifiPanelDismissedWithoutEnabling()
         }
-        BeamNotificationHelper.setAppForegroundState(true, this)
-        com.example.mesh.NearbyMeshManager.getInstance(this).setAppForegroundState(true)
     }
 
     override fun onPause() {

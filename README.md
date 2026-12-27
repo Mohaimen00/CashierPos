@@ -44,7 +44,7 @@
 | :--- | :--- |
 | **⚡ Instant Scan &amp; Crisp Display**<br>Multi-frame stabilized camera scanning, barcode decoding from saved photos, and high-contrast barcode/QR rendering. Pull down on any preview to **Scan Lock** it safely, swipe between neighbors, or tap to copy. | **🔍 Smart AR/EN &amp; Visual Search**<br>Typo tolerance (0–4 characters), Eastern/Western numeral normalization, custom Arabic &amp; English synonym groups, hold-to-remove search history chips, and on-device **photo similarity search**. |
 | **📡 Offline Beam &amp; Beam Tray**<br>Send unsaved codes or notes with **Quick Beam**, target specific registers, or queue multiple items into a **Beam Tray**. Use **Show Mode** for screen-to-scanner handoff, **Save New Only** on receive, and revisit the last 15 received beams. | **📊 Wireless Sync &amp; Shift Analytics**<br>Merge selected catalog fields wirelessly in one fast archive. Track daily &amp; weekly scan charts and top items inside your custom **shift hours**, with ACK-verified stats sync on reconnect. |
-| **🧰 Built for Everyday Shifts**<br>Custom accent themes + Dark/Light mode, built-in **English &amp; Arabic guide**, **Smart Photo Loading** for large catalogs, **24-hour Recently Deleted** recovery, a **Duplicate Barcode** cleaner, and full Export/Import backups. | **🔓 Zero Lock-In &amp; Optional Updates**<br>Opens straight into **Solo Mode** with zero sign-in or activation lock. Includes an optional GitHub Releases update checker with a live top-left indicator ring and a manual toggle in **Advanced Settings**. |
+| **🧰 Built for Everyday Shifts**<br>Custom accent themes, Dark/Light mode, crisp **Material You** adaptive/monochrome app icon, built-in **English &amp; Arabic guide**, **Smart Photo Loading** for large catalogs, **24-hour Recently Deleted** recovery, a **Duplicate Barcode** cleaner, and full Export/Import backups. | **🔓 Zero Lock-In &amp; Optional Updates**<br>Opens straight into **Solo Mode** with zero sign-in or activation lock. Includes an optional GitHub Releases update checker with a live top-left indicator ring, a spacious **bilingual (`EN | عربي`) "What's New" update sheet** with categorized cards, and a manual toggle in **Advanced Settings**. |
 
 <p align="center">
   <img src="docs/assets/smart-search-beam.svg" alt="Smart Bilingual Search &amp; Cashier Speed Gestures" width="100%" />
@@ -54,7 +54,7 @@
 
 ## Offline Multi-Register Sync (No Router Needed)
 
-Devices discover and sync directly over **Bluetooth &amp; Wi-Fi Direct** (powered by Google Nearby Connections) inside isolated **12-character room codes**—so neighboring shops never cross-talk, and everything keeps working even when the internet is down.
+Devices discover and sync directly over **Bluetooth &amp; Wi-Fi Direct** (powered by Google Nearby Connections) inside isolated **12-character room codes**—with strict Hub/Spoke `P2P_STAR` auto-discovery for reliable first-time pairing, so neighboring shops never cross-talk and everything keeps working even when the internet is down.
 
 <p align="center">
   <img src="docs/assets/mesh-modes.svg" alt="Offline Multi-Register Sync Modes — Solo Mode, Peer Room, and Managed Store" width="100%" />

@@ -768,6 +768,136 @@ class ExampleUnitTest {
     }
 
     @Test
+    fun `shouldInitiateStarConnection obeys Star role and never flips on random tokens`() {
+        val roleIdle = com.example.mesh.NearbyMeshManager.LocalStarRole.IDLE
+        val roleHunt = com.example.mesh.NearbyMeshManager.LocalStarRole.SPOKE_HUNTING_ADMIN
+        val roleDual = com.example.mesh.NearbyMeshManager.LocalStarRole.PEER_DUAL_ELECTION
+        val roleSpoke = com.example.mesh.NearbyMeshManager.LocalStarRole.CONNECTED_SPOKE
+        val roleAdmin = com.example.mesh.NearbyMeshManager.LocalStarRole.ADMIN_HUB
+        val roleTempHub = com.example.mesh.NearbyMeshManager.LocalStarRole.TEMP_PEER_HUB
+
+        // IDLE never initiates
+        org.junit.Assert.assertFalse(
+            com.example.mesh.NearbyMeshManager.shouldInitiateStarConnection(
+                localRole = roleIdle,
+                localIsAdmin = false,
+                localNodeToken = "0000aaaa",
+                remoteRole = com.example.mesh.PeerNodeRole.ADMIN,
+                remoteToken = "ffff9999",
+                activeDirectPeersCount = 0
+            )
+        )
+
+        // Admin vs Peer: Admin NEVER initiates regardless of token ordering; Peer ALWAYS initiates
+        org.junit.Assert.assertFalse(
+            com.example.mesh.NearbyMeshManager.shouldInitiateStarConnection(
+                localRole = roleAdmin,
+                localIsAdmin = true,
+                localNodeToken = "zzzz9999",
+                remoteRole = com.example.mesh.PeerNodeRole.PEER,
+                remoteToken = "0000aaaa",
+                activeDirectPeersCount = 0
+            )
+        )
+        org.junit.Assert.assertFalse(
+            com.example.mesh.NearbyMeshManager.shouldInitiateStarConnection(
+                localRole = roleAdmin,
+                localIsAdmin = true,
+                localNodeToken = "0000aaaa",
+                remoteRole = com.example.mesh.PeerNodeRole.PEER,
+                remoteToken = "zzzz9999",
+                activeDirectPeersCount = 0
+            )
+        )
+        org.junit.Assert.assertTrue(
+            com.example.mesh.NearbyMeshManager.shouldInitiateStarConnection(
+                localRole = roleHunt,
+                localIsAdmin = false,
+                localNodeToken = "zzzz9999",
+                remoteRole = com.example.mesh.PeerNodeRole.ADMIN,
+                remoteToken = "0000aaaa",
+                activeDirectPeersCount = 0
+            )
+        )
+        org.junit.Assert.assertTrue(
+            com.example.mesh.NearbyMeshManager.shouldInitiateStarConnection(
+                localRole = roleHunt,
+                localIsAdmin = false,
+                localNodeToken = "0000aaaa",
+                remoteRole = com.example.mesh.PeerNodeRole.ADMIN,
+                remoteToken = "zzzz9999",
+                activeDirectPeersCount = 0
+            )
+        )
+
+        // Peer vs Peer: exact inverse of shouldBecomeStarHub (higher token = Hub/false, lower token = Spoke/true)
+        val highHub = com.example.mesh.NearbyMeshManager.shouldBecomeStarHub(
+            localIsAdmin = false,
+            localNodeToken = "bbbb2222",
+            remoteRole = com.example.mesh.PeerNodeRole.PEER,
+            remoteToken = "aaaa1111"
+        )
+        val highInitiates = com.example.mesh.NearbyMeshManager.shouldInitiateStarConnection(
+            localRole = roleDual,
+            localIsAdmin = false,
+            localNodeToken = "bbbb2222",
+            remoteRole = com.example.mesh.PeerNodeRole.PEER,
+            remoteToken = "aaaa1111",
+            activeDirectPeersCount = 0
+        )
+        val lowHub = com.example.mesh.NearbyMeshManager.shouldBecomeStarHub(
+            localIsAdmin = false,
+            localNodeToken = "aaaa1111",
+            remoteRole = com.example.mesh.PeerNodeRole.PEER,
+            remoteToken = "bbbb2222"
+        )
+        val lowInitiates = com.example.mesh.NearbyMeshManager.shouldInitiateStarConnection(
+            localRole = roleDual,
+            localIsAdmin = false,
+            localNodeToken = "aaaa1111",
+            remoteRole = com.example.mesh.PeerNodeRole.PEER,
+            remoteToken = "bbbb2222",
+            activeDirectPeersCount = 0
+        )
+        assertEquals(!highHub, highInitiates)
+        assertEquals(!lowHub, lowInitiates)
+        org.junit.Assert.assertFalse(highInitiates)
+        org.junit.Assert.assertTrue(lowInitiates)
+
+        // Active CONNECTED_SPOKE, ADMIN_HUB, or TEMP_PEER_HUB with connected peers NEVER initiates
+        org.junit.Assert.assertFalse(
+            com.example.mesh.NearbyMeshManager.shouldInitiateStarConnection(
+                localRole = roleSpoke,
+                localIsAdmin = false,
+                localNodeToken = "0000aaaa",
+                remoteRole = com.example.mesh.PeerNodeRole.ADMIN,
+                remoteToken = "zzzz9999",
+                activeDirectPeersCount = 1
+            )
+        )
+        org.junit.Assert.assertFalse(
+            com.example.mesh.NearbyMeshManager.shouldInitiateStarConnection(
+                localRole = roleAdmin,
+                localIsAdmin = true,
+                localNodeToken = "0000aaaa",
+                remoteRole = com.example.mesh.PeerNodeRole.ADMIN,
+                remoteToken = "zzzz9999",
+                activeDirectPeersCount = 1
+            )
+        )
+        org.junit.Assert.assertFalse(
+            com.example.mesh.NearbyMeshManager.shouldInitiateStarConnection(
+                localRole = roleTempHub,
+                localIsAdmin = false,
+                localNodeToken = "0000aaaa",
+                remoteRole = com.example.mesh.PeerNodeRole.PEER,
+                remoteToken = "zzzz9999",
+                activeDirectPeersCount = 1
+            )
+        )
+    }
+
+    @Test
     fun arabicGuideNavArrow_keepsEnglishMenuPathFlowingRightToLeft() {
         val text = "من Advanced Settings \u200F←\u200F Keywords يمكنك"
         val bidi = java.text.Bidi(text, java.text.Bidi.DIRECTION_RIGHT_TO_LEFT)
@@ -782,5 +912,87 @@ class ExampleUnitTest {
             listOf(" يمكنك", "Keywords", " \u200F←\u200F ", "Advanced Settings", "من "),
             logicalRuns.toList()
         )
+    }
+
+    @Test
+    fun githubAppUpdater_splitsBilingualReleaseNotesAndCategorizesSections() {
+        // 1. Explicit ---ar--- marker
+        val explicit = """
+            ## English
+            ### New Features
+            - Added **bilingual** update sheet
+            ### Bug Fixes
+            - Fixed `P2P_STAR` retry loop
+            ---ar---
+            ## العربية
+            ### ميزات جديدة
+            - إضافة نافذة تحديث ثنائية اللغة
+            ### إصلاحات
+            - إصلاح مشكلة إعادة الاتصال
+        """.trimIndent()
+        val splitExplicit = com.example.util.GitHubAppUpdater.splitBilingualReleaseNotes(explicit)
+        org.junit.Assert.assertTrue(splitExplicit.hasArabicSection)
+        org.junit.Assert.assertTrue(splitExplicit.english.contains("Added **bilingual** update sheet"))
+        org.junit.Assert.assertFalse(splitExplicit.english.contains("## English"))
+        org.junit.Assert.assertTrue(splitExplicit.arabic.contains("إضافة نافذة تحديث ثنائية اللغة"))
+        org.junit.Assert.assertFalse(splitExplicit.arabic.contains("## العربية"))
+
+        val enSections = com.example.util.GitHubAppUpdater.parseReleaseNoteSections(splitExplicit.english)
+        assertEquals(2, enSections.size)
+        assertEquals(com.example.util.ReleaseNoteCategory.NEW_FEATURES, enSections[0].category)
+        assertEquals(listOf("Added **bilingual** update sheet"), enSections[0].items)
+        assertEquals(com.example.util.ReleaseNoteCategory.BUG_FIXES, enSections[1].category)
+        assertEquals(listOf("Fixed `P2P_STAR` retry loop"), enSections[1].items)
+
+        val arSections = com.example.util.GitHubAppUpdater.parseReleaseNoteSections(splitExplicit.arabic)
+        assertEquals(2, arSections.size)
+        assertEquals(com.example.util.ReleaseNoteCategory.NEW_FEATURES, arSections[0].category)
+        assertEquals(com.example.util.ReleaseNoteCategory.BUG_FIXES, arSections[1].category)
+
+        // 2. ## العربية heading split without explicit marker
+        val headingSplit = com.example.util.GitHubAppUpdater.splitBilingualReleaseNotes(
+            """
+            ### Improvements
+            - Faster startup
+            ## العربية
+            ### تحسينات
+            - بدء تشغيل أسرع
+            """.trimIndent()
+        )
+        org.junit.Assert.assertTrue(headingSplit.hasArabicSection)
+        assertEquals(
+            com.example.util.ReleaseNoteCategory.IMPROVEMENTS,
+            com.example.util.GitHubAppUpdater.parseReleaseNoteSections(headingSplit.arabic).first().category
+        )
+
+        // 3. Horizontal rule separating English from Arabic
+        val ruleSplit = com.example.util.GitHubAppUpdater.splitBilingualReleaseNotes(
+            """
+            ### Security
+            - Better PIN check
+            ---
+            ### الحماية
+            - تحسين التحقق من الرمز
+            """.trimIndent()
+        )
+        org.junit.Assert.assertTrue(ruleSplit.hasArabicSection)
+        assertEquals(
+            com.example.util.ReleaseNoteCategory.SECURITY,
+            com.example.util.GitHubAppUpdater.parseReleaseNoteSections(ruleSplit.english).first().category
+        )
+        assertEquals(
+            com.example.util.ReleaseNoteCategory.SECURITY,
+            com.example.util.GitHubAppUpdater.parseReleaseNoteSections(ruleSplit.arabic).first().category
+        )
+
+        // 4. English-only notes fallback
+        val englishOnly = com.example.util.GitHubAppUpdater.splitBilingualReleaseNotes(
+            "- Minor UI polish\n- Faster sync"
+        )
+        org.junit.Assert.assertFalse(englishOnly.hasArabicSection)
+        val untitledSections = com.example.util.GitHubAppUpdater.parseReleaseNoteSections(englishOnly.english)
+        assertEquals(1, untitledSections.size)
+        assertEquals("", untitledSections[0].title)
+        assertEquals(listOf("Minor UI polish", "Faster sync"), untitledSections[0].items)
     }
 }

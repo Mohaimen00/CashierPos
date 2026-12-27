@@ -89,14 +89,14 @@ class NearbyMeshManager(context: Context) {
         internal const val FILE_KIND_CONTROL = "CONTROL"
         internal const val FILE_KIND_BUNDLE = "BUNDLE"
         private const val MAX_RECONNECT_RETRIES = 6
-        private const val BASE_RECONNECT_DELAY_MS = 600L
+        private const val BASE_RECONNECT_DELAY_MS = 1000L
         private const val MAX_RECONNECT_DELAY_MS = 5000L
         private const val ACK_TIMEOUT_MS = 1400L
         private const val MAX_ACK_RETRIES = 2
         private const val MAX_SYNC_PAYLOAD_RETRIES = 2
-        private const val HANDSHAKE_WATCHDOG_TIMEOUT_MS = 7500L
+        private const val HANDSHAKE_WATCHDOG_TIMEOUT_MS = 12_000L
         private const val SOCKET_STABILIZATION_DELAY_MS = 150L
-        private const val RESPONDER_HEALTH_SWEEP_FALLBACK_MS = 2000L
+        private const val RESPONDER_HEALTH_SWEEP_FALLBACK_MS = 4500L
         private const val PEER_ADMIN_HUNT_GRACE_MS = 2500L
         private const val PEER_SPOKE_YIELD_GRACE_MS = 1200L
         private const val MESH_HEALTH_MONITOR_INTERVAL_MS = 3000L
@@ -232,6 +232,29 @@ class NearbyMeshManager(context: Context) {
             if (cleanRemote.isEmpty()) return localIsAdmin
             if (cleanLocal == cleanRemote) return localIsAdmin
             return cleanLocal > cleanRemote
+        }
+
+        internal fun shouldInitiateStarConnection(
+            localRole: LocalStarRole,
+            localIsAdmin: Boolean,
+            localNodeToken: String,
+            remoteRole: PeerNodeRole,
+            remoteToken: String?,
+            activeDirectPeersCount: Int
+        ): Boolean {
+            if (localRole == LocalStarRole.IDLE) return false
+            if (localRole == LocalStarRole.CONNECTED_SPOKE && activeDirectPeersCount > 0) return false
+            if ((localRole == LocalStarRole.ADMIN_HUB || localRole == LocalStarRole.TEMP_PEER_HUB) &&
+                activeDirectPeersCount > 0
+            ) {
+                return false
+            }
+            return !shouldBecomeStarHub(
+                localIsAdmin = localIsAdmin,
+                localNodeToken = localNodeToken,
+                remoteRole = remoteRole,
+                remoteToken = remoteToken
+            )
         }
 
         /**
@@ -1544,6 +1567,10 @@ class NearbyMeshManager(context: Context) {
     private var lastDiscoveryStartMs: Long = 0L
     @Volatile
     private var localStarRole: LocalStarRole = LocalStarRole.IDLE
+    @Volatile
+    private var isAdvertisingStartInFlight: Boolean = false
+    @Volatile
+    private var isDiscoveryStartInFlight: Boolean = false
     private val pendingIncomingConnectionRole = ConcurrentHashMap<String, Boolean>()
 
     /**
@@ -1762,21 +1789,23 @@ class NearbyMeshManager(context: Context) {
             if (localStarRole == LocalStarRole.ADMIN_HUB) {
                 if (directPhysicalPeers.isNotEmpty()) {
                     localStarRole = LocalStarRole.TEMP_PEER_HUB
-                    if (_isDiscovering.value) {
+                    if (_isDiscovering.value || isDiscoveryStartInFlight) {
                         try {
                             getConnectionsClientSafely()?.stopDiscovery()
-                            _isDiscovering.value = false
                         } catch (_: Throwable) {
                         }
+                        _isDiscovering.value = false
+                        isDiscoveryStartInFlight = false
                     }
                     restartAdvertising()
                 } else {
-                    if (_isAdvertising.value) {
+                    if (_isAdvertising.value || isAdvertisingStartInFlight) {
                         try {
                             getConnectionsClientSafely()?.stopAdvertising()
-                            _isAdvertising.value = false
                         } catch (_: Throwable) {
                         }
+                        _isAdvertising.value = false
+                        isAdvertisingStartInFlight = false
                     }
                     startSmartPeerDiscoveryPhase()
                 }
@@ -2737,6 +2766,7 @@ class NearbyMeshManager(context: Context) {
 
             connectingEndpoints.remove(endpointId)
             pendingInitiationJobs.remove(endpointId)?.cancel()
+            val wasIncoming = pendingIncomingConnectionRole.remove(endpointId) == true
 
             // Force-clear hung half-open state in GMS ConnectionsClient so the next requestConnection
             // does not fail with STATUS_OUT_OF_ORDER_API_CALL (8009).
@@ -2746,11 +2776,16 @@ class NearbyMeshManager(context: Context) {
                 AppLog.w(TAG, "Error disconnecting hung endpoint $endpointId during watchdog recovery", t)
             }
 
-            retryConnectionWithBackoff(
-                endpointId = endpointId,
-                reasonStatusCode = ConnectionsStatusCodes.STATUS_ERROR,
-                diagnosticReason = "Watchdog timeout after ${elapsed}ms in ${phase.name}"
-            )
+            if (wasIncoming) {
+                // Hub/listener role never dials back toward an incoming spoke; keep advertising healthy and let spoke reconnect.
+                ensureMeshRadioDiscoveryHealthy()
+            } else {
+                retryConnectionWithBackoff(
+                    endpointId = endpointId,
+                    reasonStatusCode = ConnectionsStatusCodes.STATUS_ERROR,
+                    diagnosticReason = "Watchdog timeout after ${elapsed}ms in ${phase.name}"
+                )
+            }
         }
         handshakeWatchdogJobs[endpointId] = watchdogJob
     }
@@ -2800,7 +2835,9 @@ class NearbyMeshManager(context: Context) {
             }
             if (!isSelfEndpoint(endpointId, cleanName, parsedToken)) {
                 endpointNamesCache[endpointId] = cleanName
-                discoveredEndpoints[endpointId] = cleanName
+                if (discoveredEndpoints.containsKey(endpointId)) {
+                    discoveredEndpoints[endpointId] = cleanName
+                }
                 if (_connectedPeers.value[endpointId] != cleanName) {
                     val updated = _connectedPeers.value.toMutableMap()
                     updated[endpointId] = cleanName
@@ -2830,6 +2867,8 @@ class NearbyMeshManager(context: Context) {
         cancelHandshakeWatchdog(endpointId)
         pendingInitiationJobs.remove(endpointId)?.cancel()
         connectingEndpoints.remove(endpointId)
+        discoveredEndpoints.remove(endpointId)
+        endpointDiscoveredAtMs.remove(endpointId)
         lastPeerContactTimestampMs.remove(endpointId)
         missedHeartbeatPings.remove(endpointId)
         peerConnectedTimestampMs.remove(endpointId)
@@ -3684,7 +3723,9 @@ class NearbyMeshManager(context: Context) {
 
         val nowMs = System.currentTimeMillis()
         endpointNamesCache[endpointId] = peerName
-        discoveredEndpoints[endpointId] = peerName
+        if (discoveredEndpoints.containsKey(endpointId)) {
+            discoveredEndpoints[endpointId] = peerName
+        }
         lastPeerContactTimestampMs[endpointId] = nowMs
         peerConnectedTimestampMs[endpointId] = nowMs
         directPhysicalPeers[endpointId] = peerName
@@ -3700,25 +3741,28 @@ class NearbyMeshManager(context: Context) {
             // Connected Spoke stops advertising/discovering to keep the star topology clean and radio quiet
             try {
                 getConnectionsClientSafely()?.stopAdvertising()
-                _isAdvertising.value = false
             } catch (_: Throwable) {
             }
+            _isAdvertising.value = false
+            isAdvertisingStartInFlight = false
             try {
                 getConnectionsClientSafely()?.stopDiscovery()
-                _isDiscovering.value = false
             } catch (_: Throwable) {
             }
+            _isDiscovering.value = false
+            isDiscoveryStartInFlight = false
         } else {
             localStarRole = if (_isLocalAdminMode.value) LocalStarRole.ADMIN_HUB else LocalStarRole.TEMP_PEER_HUB
             peerFallbackAdvJob?.cancel()
             peerFallbackAdvJob = null
             // Hub keeps advertising for additional spokes (2nd receiver), stops discovery once a non-admin spoke joins
-            if (_isLocalAdminMode.value && remoteRole != PeerNodeRole.ADMIN && _isDiscovering.value) {
+            if (remoteRole != PeerNodeRole.ADMIN && (_isDiscovering.value || isDiscoveryStartInFlight)) {
                 try {
                     getConnectionsClientSafely()?.stopDiscovery()
-                    _isDiscovering.value = false
                 } catch (_: Throwable) {
                 }
+                _isDiscovering.value = false
+                isDiscoveryStartInFlight = false
             }
             broadcastHubRosterToSpokes()
         }
@@ -3780,7 +3824,6 @@ class NearbyMeshManager(context: Context) {
             if (parsedRole != PeerNodeRole.LEGACY) {
                 endpointRoles[endpointId] = parsedRole
             }
-            pendingIncomingConnectionRole[endpointId] = connectionInfo.isIncomingConnection
             val peerToken = parsedToken ?: endpointNodeTokens[endpointId]
             if (peerToken != null) {
                 endpointNodeTokens[endpointId] = peerToken
@@ -3806,6 +3849,32 @@ class NearbyMeshManager(context: Context) {
                 return
             }
 
+            // Strictly preserve P2P_STAR topology: a connected Spoke or a node with an active outgoing
+            // requestConnection() must not simultaneously accept an incoming Hub connection.
+            if (connectionInfo.isIncomingConnection) {
+                val hasActiveOutgoingDial = connectingEndpoints.any {
+                    it != endpointId && pendingIncomingConnectionRole[it] == false
+                }
+                if ((localStarRole == LocalStarRole.CONNECTED_SPOKE && directPhysicalPeers.isNotEmpty()) ||
+                    hasActiveOutgoingDial
+                ) {
+                    emitDiagnosticLog(
+                        level = DiagnosticLogLevel.INFO,
+                        phase = MeshHandshakePhase.CONNECTION_INITIATED,
+                        endpointId = endpointId,
+                        peerName = peerName,
+                        message = "Rejecting incoming connection to preserve P2P_STAR spoke topology (role=$localStarRole, activeOutgoing=$hasActiveOutgoingDial)"
+                    )
+                    try {
+                        getConnectionsClientSafely()?.rejectConnection(endpointId)
+                    } catch (_: Throwable) {
+                    }
+                    return
+                }
+            }
+
+            pendingIncomingConnectionRole[endpointId] = connectionInfo.isIncomingConnection
+
             // Evict any stale endpointIds for the same peer device so it never appears twice
             evictDuplicatePeerEndpoints(
                 keepEndpointId = endpointId,
@@ -3815,7 +3884,9 @@ class NearbyMeshManager(context: Context) {
             )
 
             endpointNamesCache[endpointId] = peerName
-            discoveredEndpoints[endpointId] = peerName
+            if (discoveredEndpoints.containsKey(endpointId)) {
+                discoveredEndpoints[endpointId] = peerName
+            }
 
             // Cancel any pending tie-break wait or retry jobs since handshake is now actively initiated
             pendingInitiationJobs.remove(endpointId)?.cancel()
@@ -3925,6 +3996,7 @@ class NearbyMeshManager(context: Context) {
                 STATUS_BLUETOOTH_ERROR_CODE,
                 ConnectionsStatusCodes.STATUS_OUT_OF_ORDER_API_CALL,
                 ConnectionsStatusCodes.STATUS_ERROR -> {
+                    pendingIncomingConnectionRole.remove(endpointId)
                     val elapsedMs = cancelHandshakeWatchdog(endpointId)
                     emitDiagnosticLog(
                         level = DiagnosticLogLevel.WARN,
@@ -3949,6 +4021,9 @@ class NearbyMeshManager(context: Context) {
                     )
                 }
                 ConnectionsStatusCodes.STATUS_ENDPOINT_UNKNOWN -> {
+                    pendingIncomingConnectionRole.remove(endpointId)
+                    discoveredEndpoints.remove(endpointId)
+                    endpointDiscoveredAtMs.remove(endpointId)
                     val elapsedMs = cancelHandshakeWatchdog(endpointId)
                     emitDiagnosticLog(
                         level = DiagnosticLogLevel.WARN,
@@ -3968,6 +4043,7 @@ class NearbyMeshManager(context: Context) {
                     )
                 }
                 else -> {
+                    pendingIncomingConnectionRole.remove(endpointId)
                     val elapsedMs = cancelHandshakeWatchdog(endpointId)
                     emitDiagnosticLog(
                         level = DiagnosticLogLevel.WARN,
@@ -4020,21 +4096,23 @@ class NearbyMeshManager(context: Context) {
         val target = currentStarRadioTarget()
         if (target.shouldAdvertise && !_isAdvertising.value) {
             startAdvertising()
-        } else if (!target.shouldAdvertise && _isAdvertising.value) {
+        } else if (!target.shouldAdvertise && (_isAdvertising.value || isAdvertisingStartInFlight)) {
             try {
                 getConnectionsClientSafely()?.stopAdvertising()
-                _isAdvertising.value = false
             } catch (_: Throwable) {
             }
+            _isAdvertising.value = false
+            isAdvertisingStartInFlight = false
         }
         if (target.shouldDiscover && !_isDiscovering.value) {
             startDiscovery()
-        } else if (!target.shouldDiscover && _isDiscovering.value) {
+        } else if (!target.shouldDiscover && (_isDiscovering.value || isDiscoveryStartInFlight)) {
             try {
                 getConnectionsClientSafely()?.stopDiscovery()
-                _isDiscovering.value = false
             } catch (_: Throwable) {
             }
+            _isDiscovering.value = false
+            isDiscoveryStartInFlight = false
         }
     }
 
@@ -4045,21 +4123,32 @@ class NearbyMeshManager(context: Context) {
     private fun restartMeshDiscoveryAndAdvertising() {
         if (!_isMeshActive.value) return
         val target = currentStarRadioTarget()
+        val canStopAdvertising = directPhysicalPeers.isEmpty()
         if (!hasPhysicalNearbyRadio()) {
-            _isAdvertising.value = target.shouldAdvertise
+            _isAdvertising.value = target.shouldAdvertise || !canStopAdvertising
             _isDiscovering.value = target.shouldDiscover
             return
         }
         try {
             val client = getConnectionsClientSafely()
-            client?.stopAdvertising()
+            if (canStopAdvertising) {
+                client?.stopAdvertising()
+                _isAdvertising.value = false
+                isAdvertisingStartInFlight = false
+            }
             client?.stopDiscovery()
+            _isDiscovering.value = false
+            isDiscoveryStartInFlight = false
         } catch (t: Throwable) {
             AppLog.w(TAG, "Error cycling Nearby radio discovery/advertising", t)
         }
-        _isAdvertising.value = false
-        _isDiscovering.value = false
-        if (target.shouldAdvertise) {
+        // Clear stale unconnected discovery IDs so we wait for fresh IDs from onEndpointFound()
+        val staleDiscoveryIds = discoveredEndpoints.keys.filter { !directPhysicalPeers.containsKey(it) }
+        staleDiscoveryIds.forEach {
+            discoveredEndpoints.remove(it)
+            endpointDiscoveredAtMs.remove(it)
+        }
+        if (target.shouldAdvertise && !_isAdvertising.value) {
             startAdvertising()
         }
         if (target.shouldDiscover) {
@@ -4092,6 +4181,7 @@ class NearbyMeshManager(context: Context) {
             return
         }
 
+        pendingIncomingConnectionRole[endpointId] = false
         handshakeStartTimes[endpointId] = System.currentTimeMillis()
         scheduleHandshakeWatchdog(
             endpointId = endpointId,
@@ -4145,6 +4235,11 @@ class NearbyMeshManager(context: Context) {
                         )
                         markPeerConnected(endpointId, code)
                     } else {
+                        pendingIncomingConnectionRole.remove(endpointId)
+                        if (code == ConnectionsStatusCodes.STATUS_ENDPOINT_UNKNOWN) {
+                            discoveredEndpoints.remove(endpointId)
+                            endpointDiscoveredAtMs.remove(endpointId)
+                        }
                         emitDiagnosticLog(
                             level = DiagnosticLogLevel.WARN,
                             phase = MeshHandshakePhase.REQUEST_CONNECTION,
@@ -4171,10 +4266,12 @@ class NearbyMeshManager(context: Context) {
             } else {
                 cancelHandshakeWatchdog(endpointId)
                 connectingEndpoints.remove(endpointId)
+                pendingIncomingConnectionRole.remove(endpointId)
             }
         } catch (t: Throwable) {
             cancelHandshakeWatchdog(endpointId)
             connectingEndpoints.remove(endpointId)
+            pendingIncomingConnectionRole.remove(endpointId)
             emitDiagnosticLog(
                 level = DiagnosticLogLevel.ERROR,
                 phase = MeshHandshakePhase.REQUEST_CONNECTION,
@@ -4235,12 +4332,13 @@ class NearbyMeshManager(context: Context) {
             }
             peerFallbackAdvJob?.cancel()
             peerFallbackAdvJob = null
-            if (_isAdvertising.value) {
+            if (_isAdvertising.value || isAdvertisingStartInFlight) {
                 try {
                     getConnectionsClientSafely()?.stopAdvertising()
-                    _isAdvertising.value = false
                 } catch (_: Throwable) {
                 }
+                _isAdvertising.value = false
+                isAdvertisingStartInFlight = false
             }
             pendingInitiationJobs.remove(endpointId)?.cancel()
             emitDiagnosticLog(
@@ -4260,8 +4358,13 @@ class NearbyMeshManager(context: Context) {
             return
         }
 
-        // Already connected as a Spoke -> don't start second outgoing link in P2P_STAR
+        // Already connected as a Spoke or Hub -> don't start a conflicting outgoing link in P2P_STAR
         if (localStarRole == LocalStarRole.CONNECTED_SPOKE && directPhysicalPeers.isNotEmpty()) {
+            return
+        }
+        if ((localStarRole == LocalStarRole.ADMIN_HUB || localStarRole == LocalStarRole.TEMP_PEER_HUB) &&
+            directPhysicalPeers.isNotEmpty()
+        ) {
             return
         }
 
@@ -4284,12 +4387,13 @@ class NearbyMeshManager(context: Context) {
                     }
                     // If an Admin was discovered during the grace window, skip peer-to-peer link
                     if (endpointRoles.values.any { it == PeerNodeRole.ADMIN }) return@launch
-                    if (_isAdvertising.value) {
+                    if (_isAdvertising.value || isAdvertisingStartInFlight) {
                         try {
                             getConnectionsClientSafely()?.stopAdvertising()
-                            _isAdvertising.value = false
                         } catch (_: Throwable) {
                         }
+                        _isAdvertising.value = false
+                        isAdvertisingStartInFlight = false
                     }
                     performRequestConnection(
                         endpointId = endpointId,
@@ -4301,12 +4405,13 @@ class NearbyMeshManager(context: Context) {
                 pendingInitiationJobs[endpointId] = initJob
                 return
             }
-            if (_isAdvertising.value) {
+            if (_isAdvertising.value || isAdvertisingStartInFlight) {
                 try {
                     getConnectionsClientSafely()?.stopAdvertising()
-                    _isAdvertising.value = false
                 } catch (_: Throwable) {
                 }
+                _isAdvertising.value = false
+                isAdvertisingStartInFlight = false
             }
             emitDiagnosticLog(
                 level = DiagnosticLogLevel.INFO,
@@ -4326,16 +4431,28 @@ class NearbyMeshManager(context: Context) {
         }
 
         // Hub role: ensure advertising is active and accept incoming connection.
-        // Only fall back to initiating after RESPONDER_HEALTH_SWEEP_FALLBACK_MS if discovery was asymmetric.
+        // Only fall back to initiating after RESPONDER_HEALTH_SWEEP_FALLBACK_MS when idle non-admin with a discovered peer.
         if (!_isAdvertising.value) {
             startAdvertising()
         }
         val discoveredAt = endpointDiscoveredAtMs.getOrPut(endpointId) { System.currentTimeMillis() }
         val unconnectedElapsedMs = (System.currentTimeMillis() - discoveredAt).coerceAtLeast(0L)
-        if (sourcePhase == MeshHandshakePhase.HEALTH_MONITOR &&
+        if (!_isLocalAdminMode.value &&
+            directPhysicalPeers.isEmpty() &&
+            connectingEndpoints.isEmpty() &&
+            discoveredEndpoints.containsKey(endpointId) &&
+            sourcePhase == MeshHandshakePhase.HEALTH_MONITOR &&
             unconnectedElapsedMs >= RESPONDER_HEALTH_SWEEP_FALLBACK_MS
         ) {
             endpointDiscoveredAtMs[endpointId] = System.currentTimeMillis()
+            if (_isAdvertising.value || isAdvertisingStartInFlight) {
+                try {
+                    getConnectionsClientSafely()?.stopAdvertising()
+                } catch (_: Throwable) {
+                }
+                _isAdvertising.value = false
+                isAdvertisingStartInFlight = false
+            }
             emitDiagnosticLog(
                 level = DiagnosticLogLevel.INFO,
                 phase = MeshHandshakePhase.HEALTH_MONITOR,
@@ -4376,11 +4493,20 @@ class NearbyMeshManager(context: Context) {
         }
 
         val peerName = endpointNamesCache[endpointId] ?: discoveredEndpoints[endpointId] ?: "Register"
-        val isPrimaryInitiator = shouldActAsPrimaryInitiator(endpointId, peerName)
-        if (!isPrimaryInitiator) {
-            // Pure listener role: yield active retry initiation to the primary initiator
+        val remoteRole = endpointRoles[endpointId] ?: PeerNodeRole.LEGACY
+        val remoteToken = endpointNodeTokens[endpointId]
+        val shouldInitiate = shouldInitiateStarConnection(
+            localRole = localStarRole,
+            localIsAdmin = _isLocalAdminMode.value,
+            localNodeToken = localNodeSessionToken,
+            remoteRole = remoteRole,
+            remoteToken = remoteToken,
+            activeDirectPeersCount = directPhysicalPeers.size
+        )
+        if (!shouldInitiate) {
+            // Hub / active listener role: yield active retry initiation to the Spoke
             reconnectJobs.remove(endpointId)?.cancel()
-            endpointDiscoveredAtMs[endpointId] = System.currentTimeMillis()
+            reconnectRetryCount.remove(endpointId)
             ensureMeshRadioDiscoveryHealthy()
             emitDiagnosticLog(
                 level = DiagnosticLogLevel.INFO,
@@ -4389,7 +4515,7 @@ class NearbyMeshManager(context: Context) {
                 peerName = peerName,
                 statusCode = reasonStatusCode,
                 handshakeState = EndpointHandshakeState.TIE_BREAK_WAITING,
-                message = "Responder role awaiting incoming reconnect from primary initiator $peerName (reason=$diagnosticReason)"
+                message = "Listener/Hub role awaiting incoming reconnect from Spoke $peerName (role=$localStarRole, reason=$diagnosticReason)"
             )
             return
         }
@@ -4398,6 +4524,8 @@ class NearbyMeshManager(context: Context) {
         if (currentRetries >= MAX_RECONNECT_RETRIES) {
             reconnectRetryCount.remove(endpointId)
             reconnectJobs.remove(endpointId)?.cancel()
+            discoveredEndpoints.remove(endpointId)
+            endpointDiscoveredAtMs.remove(endpointId)
             emitDiagnosticLog(
                 level = DiagnosticLogLevel.WARN,
                 phase = MeshHandshakePhase.RECONNECT_BACKOFF,
@@ -4405,7 +4533,7 @@ class NearbyMeshManager(context: Context) {
                 peerName = peerName,
                 statusCode = reasonStatusCode,
                 handshakeState = EndpointHandshakeState.DISCONNECTED,
-                message = "Reached max reconnect retries ($MAX_RECONNECT_RETRIES); restarting discovery/advertising to rejoin cluster"
+                message = "Reached max reconnect retries ($MAX_RECONNECT_RETRIES); restarting discovery to obtain fresh endpointId"
             )
             restartMeshDiscoveryAndAdvertising()
             return
@@ -4442,10 +4570,29 @@ class NearbyMeshManager(context: Context) {
                 reasonStatusCode == ConnectionsStatusCodes.STATUS_ENDPOINT_UNKNOWN ||
                 nextAttempt >= 3
             ) {
-                restartMeshDiscoveryAndAdvertising()
-            } else {
+                // Restart discovery cleanly and wait for onEndpointFound() to deliver a fresh endpointId
+                discoveredEndpoints.remove(endpointId)
+                endpointDiscoveredAtMs.remove(endpointId)
+                reconnectRetryCount.remove(endpointId)
+                try {
+                    getConnectionsClientSafely()?.stopDiscovery()
+                } catch (_: Throwable) {
+                }
+                _isDiscovering.value = false
+                isDiscoveryStartInFlight = false
+                delay(250L)
                 ensureMeshRadioDiscoveryHealthy()
+                return@launch
             }
+            if (!_isLocalAdminMode.value && (_isAdvertising.value || isAdvertisingStartInFlight)) {
+                try {
+                    getConnectionsClientSafely()?.stopAdvertising()
+                } catch (_: Throwable) {
+                }
+                _isAdvertising.value = false
+                isAdvertisingStartInFlight = false
+            }
+            ensureMeshRadioDiscoveryHealthy()
             performRequestConnection(
                 endpointId = endpointId,
                 peerName = peerName,
@@ -4614,7 +4761,7 @@ class NearbyMeshManager(context: Context) {
         coroutineScope.launch(Dispatchers.IO) {
             UnifiedSyncArchiveCodec.cleanupStaleSyncTempDirs(appContext)
         }
-        if (_isMeshActive.value && (_isAdvertising.value || _isDiscovering.value)) {
+        if (_isMeshActive.value && (_isAdvertising.value || _isDiscovering.value || isAdvertisingStartInFlight || isDiscoveryStartInFlight)) {
             if (_isLocalAdminMode.value && !_isAdvertising.value) startAdvertising()
             if (!_isDiscovering.value && directPhysicalPeers.isEmpty()) startDiscovery()
             if (meshHealthMonitorJob?.isActive != true) startMeshHealthMonitor()
@@ -4657,10 +4804,11 @@ class NearbyMeshManager(context: Context) {
             )
             try {
                 getConnectionsClientSafely()?.stopDiscovery()
-                _isDiscovering.value = false
             } catch (t: Throwable) {
                 AppLog.e(TAG, "Error pausing discovery in background", t)
             }
+            _isDiscovering.value = false
+            isDiscoveryStartInFlight = false
         } else {
             emitDiagnosticLog(
                 level = DiagnosticLogLevel.INFO,
@@ -4701,9 +4849,10 @@ class NearbyMeshManager(context: Context) {
             discoveryCycleJob = coroutineScope.launch {
                 try {
                     getConnectionsClientSafely()?.stopDiscovery()
-                    _isDiscovering.value = false
                 } catch (_: Throwable) {
                 }
+                _isDiscovering.value = false
+                isDiscoveryStartInFlight = false
                 delay(200L)
                 if (_isMeshActive.value && directPhysicalPeers.isEmpty() && currentStarRadioTarget().shouldDiscover) {
                     startDiscovery()
@@ -4750,6 +4899,8 @@ class NearbyMeshManager(context: Context) {
         _isMeshActive.value = false
         _isAdvertising.value = false
         _isDiscovering.value = false
+        isAdvertisingStartInFlight = false
+        isDiscoveryStartInFlight = false
         // Preserve _pendingIncomingQueue so barcodes received while screen is off remain ready to view when opening the app
         // Clean up staged files for any pending offers before clearing
         _pendingUnifiedSyncOffers.value.forEach { offer ->
@@ -4854,6 +5005,7 @@ class NearbyMeshManager(context: Context) {
             )
             return
         }
+        if (_isAdvertising.value || isAdvertisingStartInFlight) return
         try {
             val client = getConnectionsClientSafely()
             if (client == null) {
@@ -4868,12 +5020,14 @@ class NearbyMeshManager(context: Context) {
                 .setLowPower(false)
                 .build()
 
+            isAdvertisingStartInFlight = true
             client.startAdvertising(
                 buildLocalAdvertisedEndpointName(),
                 serviceId,
                 connectionLifecycleCallback,
                 advertisingOptions
             ).addOnSuccessListener {
+                isAdvertisingStartInFlight = false
                 _isAdvertising.value = true
                 emitDiagnosticLog(
                     level = DiagnosticLogLevel.INFO,
@@ -4883,6 +5037,7 @@ class NearbyMeshManager(context: Context) {
                 )
                 sweepUnconnectedDiscoveredPeers(MeshHandshakePhase.ADVERTISING)
             }.addOnFailureListener { e ->
+                isAdvertisingStartInFlight = false
                 val code = (e as? ApiException)?.statusCode ?: ConnectionsStatusCodes.STATUS_ERROR
                 if (code == ConnectionsStatusCodes.STATUS_ALREADY_ADVERTISING) {
                     _isAdvertising.value = true
@@ -4904,6 +5059,7 @@ class NearbyMeshManager(context: Context) {
                 }
             }
         } catch (t: Throwable) {
+            isAdvertisingStartInFlight = false
             _isAdvertising.value = false
             emitDiagnosticLog(
                 level = DiagnosticLogLevel.ERROR,
@@ -4924,6 +5080,8 @@ class NearbyMeshManager(context: Context) {
         } catch (t: Throwable) {
             AppLog.e(TAG, "Error stopping advertising for rename", t)
         }
+        _isAdvertising.value = false
+        isAdvertisingStartInFlight = false
         startAdvertising()
     }
 
@@ -4946,6 +5104,7 @@ class NearbyMeshManager(context: Context) {
             )
             return
         }
+        if (_isDiscovering.value || isDiscoveryStartInFlight) return
         try {
             val client = getConnectionsClientSafely()
             if (client == null) {
@@ -4959,11 +5118,13 @@ class NearbyMeshManager(context: Context) {
                 .build()
 
             lastDiscoveryStartMs = System.currentTimeMillis()
+            isDiscoveryStartInFlight = true
             client.startDiscovery(
                 serviceId,
                 endpointDiscoveryCallback,
                 discoveryOptions
             ).addOnSuccessListener {
+                isDiscoveryStartInFlight = false
                 _isDiscovering.value = true
                 lastDiscoveryStartMs = System.currentTimeMillis()
                 emitDiagnosticLog(
@@ -4974,6 +5135,7 @@ class NearbyMeshManager(context: Context) {
                 )
                 sweepUnconnectedDiscoveredPeers(MeshHandshakePhase.DISCOVERY)
             }.addOnFailureListener { e ->
+                isDiscoveryStartInFlight = false
                 val code = (e as? ApiException)?.statusCode ?: ConnectionsStatusCodes.STATUS_ERROR
                 if (code == ConnectionsStatusCodes.STATUS_ALREADY_DISCOVERING) {
                     _isDiscovering.value = true
@@ -4995,6 +5157,7 @@ class NearbyMeshManager(context: Context) {
                 }
             }
         } catch (t: Throwable) {
+            isDiscoveryStartInFlight = false
             _isDiscovering.value = false
             emitDiagnosticLog(
                 level = DiagnosticLogLevel.ERROR,
