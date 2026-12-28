@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -156,7 +157,12 @@ fun AppUpdateModal(
                         AppUpdatePhase.DOWNLOADING -> if (isArabic) "يرجى الانتظار حتى يكتمل التحميل" else "Please wait while the APK downloads"
                         AppUpdatePhase.NEEDS_INSTALL_PERMISSION -> if (isArabic) "إذن لمرة واحدة للتثبيت المباشر" else "One-time permission for direct updates"
                         AppUpdatePhase.READY_TO_INSTALL -> if (isArabic) "جاهز للفتح عبر مثبت أندرويد" else "Ready to open in Android installer"
-                        AppUpdatePhase.UP_TO_DATE -> if (isArabic) "ملاحظات هذا الإصدار" else "Release notes for this version"
+                        AppUpdatePhase.UP_TO_DATE -> when {
+                            updateState.isCheckingInDialog && isArabic -> "جاري التحقق من التحديثات…"
+                            updateState.isCheckingInDialog -> "Checking for updates…"
+                            isArabic -> "ملاحظات هذا الإصدار"
+                            else -> "Release notes for this version"
+                        }
                         AppUpdatePhase.ERROR -> if (isArabic) "تحقق من الاتصال ثم أعد المحاولة" else "Check connection and try again"
                         else -> if (isArabic) "ما الجديد في هذا الإصدار" else "What's new in this release"
                     }
@@ -176,38 +182,67 @@ fun AppUpdateModal(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Box(
+                                val isUpToDateHeader = updateState.phase == AppUpdatePhase.UP_TO_DATE
+                                Row(
                                     modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(CircleShape)
-                                        .background(headerAccent.copy(alpha = 0.14f))
-                                        .border(1.dp, headerAccent.copy(alpha = 0.35f), CircleShape),
-                                    contentAlignment = Alignment.Center
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .then(
+                                            if (isUpToDateHeader) {
+                                                Modifier
+                                                    .clickable(enabled = !updateState.isCheckingInDialog) {
+                                                        onRetry()
+                                                    }
+                                                    .testTag("app_update_up_to_date_quick_check")
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                        .padding(vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = headerIcon,
-                                        contentDescription = null,
-                                        tint = headerAccent,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(CircleShape)
+                                            .background(headerAccent.copy(alpha = 0.14f))
+                                            .border(1.dp, headerAccent.copy(alpha = 0.35f), CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (isUpToDateHeader && updateState.isCheckingInDialog) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(18.dp),
+                                                strokeWidth = 2.dp,
+                                                color = headerAccent
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = headerIcon,
+                                                contentDescription = null,
+                                                tint = headerAccent,
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                        }
+                                    }
 
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = headerTitle,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = headerSubtitle,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = headerTitle,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = headerSubtitle,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
 
                                 // Compact EN | عربي toggle pill matching AppGuideModal

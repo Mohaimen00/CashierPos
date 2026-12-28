@@ -74,6 +74,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -137,6 +138,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
@@ -176,6 +178,7 @@ import com.example.ui.components.InWindowOverlayHost
 import com.example.ui.components.InWindowOverlayHostRenderer
 import com.example.ui.components.LocalInWindowOverlayHost
 import com.example.ui.components.AnalyticsDashboardModal
+import com.example.ui.components.AnimatedBeamLogo
 import com.example.ui.components.BackupImportModeDialog
 import com.example.ui.components.BarcodeScannerModal
 import com.example.ui.components.BeamItemModal
@@ -1185,6 +1188,7 @@ fun PosMainScreen(
                     onSetGuideArabic = viewModel::setDocsArabic,
                     onSetAutoCheckUpdates = viewModel::setAutoCheckUpdatesEnabled,
                     onCheckForUpdates = viewModel::openUpdateNotesOrCheck,
+                    onQuickCheckForUpdates = viewModel::quickCheckForUpdatesInPlace,
                     onOpenAvailableUpdate = viewModel::openAvailableUpdateDialog,
                     onOpenAnalytics = viewModel::openAnalyticsDashboard,
                     onCloseAnalytics = viewModel::closeAnalyticsDashboard,
@@ -1879,40 +1883,107 @@ private fun PosTopBarWithCategoriesAndSearch(
 
                 AnimatedContent(
                     targetState = showExpandedSearch,
-                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.CenterEnd,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(44.dp),
                     transitionSpec = {
-                        (fadeIn(tween(180)) + expandHorizontally(expandFrom = Alignment.End, animationSpec = tween(200)))
-                            .togetherWith(fadeOut(tween(130)) + shrinkHorizontally(shrinkTowards = Alignment.End, animationSpec = tween(170)))
+                        if (targetState) {
+                            (fadeIn(tween(180)) + expandHorizontally(expandFrom = Alignment.End, animationSpec = tween(220, easing = FastOutSlowInEasing)))
+                                .togetherWith(fadeOut(tween(130)))
+                                .using(SizeTransform(clip = false))
+                        } else {
+                            fadeIn(tween(180))
+                                .togetherWith(fadeOut(tween(150)) + shrinkHorizontally(shrinkTowards = Alignment.End, animationSpec = tween(200, easing = FastOutSlowInEasing)))
+                                .using(SizeTransform(clip = false))
+                        }
                     },
                     label = "topBarSearchExpand"
                 ) { expanded ->
                     if (expanded) {
                         // Expanded Search Bar Mode
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            OutlinedTextField(
-                                value = searchQuery,
-                                onValueChange = { onQueryChange(normalizeToWesternDigits(it)) },
-                                leadingIcon = {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                                     IconButton(
                                         onClick = {
                                             focusManager.clearFocus(force = true)
                                             keyboardController?.hide()
                                             onOpenVisualSearch()
                                         },
-                                        modifier = Modifier.testTag("image_search_button")
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .testTag("image_search_button")
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.ImageSearch,
                                             contentDescription = stringResource(R.string.image_search_desc),
-                                            tint = MaterialTheme.colorScheme.primary
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp)
                                         )
                                     }
-                                },
-                                trailingIcon = {
+
+                                    BasicTextField(
+                                        value = searchQuery,
+                                        onValueChange = { onQueryChange(normalizeToWesternDigits(it)) },
+                                        singleLine = true,
+                                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                        textStyle = LocalTextStyle.current.copy(
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            textDirection = TextDirection.ContentOrRtl
+                                        ),
+                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                        keyboardActions = KeyboardActions(
+                                            onSearch = {
+                                                onSubmitSearch()
+                                                focusManager.clearFocus(force = true)
+                                                keyboardController?.hide()
+                                            }
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(horizontal = 4.dp)
+                                            .focusRequester(searchFocusRequester)
+                                            .testTag("fuzzy_search_input"),
+                                        decorationBox = { innerTextField ->
+                                            Box(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                contentAlignment = Alignment.CenterStart
+                                            ) {
+                                                if (searchQuery.isEmpty()) {
+                                                    Text(
+                                                        text = "Search...",
+                                                        style = LocalTextStyle.current.copy(
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                                            textDirection = TextDirection.ContentOrRtl
+                                                        ),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                                innerTextField()
+                                            }
+                                        }
+                                    )
+
                                     IconButton(
                                         onClick = {
                                             if (searchQuery.isNotBlank()) {
@@ -1923,38 +1994,18 @@ private fun PosTopBarWithCategoriesAndSearch(
                                                 onCollapseSearch()
                                             }
                                         },
-                                        modifier = Modifier.testTag("collapse_search_button")
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .testTag("collapse_search_button")
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Close,
-                                            contentDescription = stringResource(R.string.clear_search_desc)
+                                            contentDescription = stringResource(R.string.clear_search_desc),
+                                            modifier = Modifier.size(20.dp)
                                         )
                                     }
-                                },
-                                singleLine = true,
-                                textStyle = LocalTextStyle.current.copy(
-                                    textDirection = TextDirection.ContentOrRtl
-                                ),
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                keyboardActions = KeyboardActions(
-                                    onSearch = {
-                                        onSubmitSearch()
-                                        focusManager.clearFocus(force = true)
-                                        keyboardController?.hide()
-                                    }
-                                ),
-                                shape = RoundedCornerShape(14.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .focusRequester(searchFocusRequester)
-                                    .testTag("fuzzy_search_input")
-                            )
+                                }
+                            }
 
                             // Mesh Network Quick Status Badge Button (Expanded Mode)
                             MeshQuickStatusBadge(
@@ -3502,92 +3553,6 @@ private fun MeshQuickStatusBadge(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun AnimatedBeamLogo(
-    isConnected: Boolean,
-    tint: Color,
-    modifier: Modifier = Modifier
-) {
-    val connectionProgress by animateFloatAsState(
-        targetValue = if (isConnected) 1f else 0f,
-        animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing),
-        label = "beamLogoConnect"
-    )
-    val centerScale = remember { Animatable(1f) }
-    var hasComposed by remember { mutableStateOf(false) }
-    LaunchedEffect(isConnected) {
-        if (!hasComposed) {
-            hasComposed = true
-            return@LaunchedEffect
-        }
-        centerScale.animateTo(
-            targetValue = 1.3f,
-            animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing)
-        )
-        centerScale.animateTo(
-            targetValue = 1f,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessMedium
-            )
-        )
-    }
-
-    Canvas(modifier = modifier) {
-        val sx = size.width / 24f
-        val sy = size.height / 24f
-        val s = minOf(sx, sy)
-        val center = Offset(12f * sx, 12f * sy)
-
-        val outerDisconnected = arrayOf(
-            Offset(12f, 4.2f),
-            Offset(18.8f, 16.5f),
-            Offset(5.2f, 16.5f)
-        )
-        val outerConnected = arrayOf(
-            Offset(12f, 5.2f),
-            Offset(18.0f, 15.8f),
-            Offset(6.0f, 15.8f)
-        )
-
-        val dots = Array(3) { i ->
-            val dx = outerDisconnected[i].x + (outerConnected[i].x - outerDisconnected[i].x) * connectionProgress
-            val dy = outerDisconnected[i].y + (outerConnected[i].y - outerDisconnected[i].y) * connectionProgress
-            Offset(dx * sx, dy * sy)
-        }
-
-        if (connectionProgress > 0.02f) {
-            val lineColor = tint.copy(alpha = tint.alpha * connectionProgress)
-            val strokePx = 2.0f * s
-            for (dot in dots) {
-                val endX = center.x + (dot.x - center.x) * connectionProgress
-                val endY = center.y + (dot.y - center.y) * connectionProgress
-                drawLine(
-                    color = lineColor,
-                    start = center,
-                    end = Offset(endX, endY),
-                    strokeWidth = strokePx,
-                    cap = StrokeCap.Round
-                )
-            }
-        }
-
-        for (dot in dots) {
-            drawCircle(
-                color = tint,
-                radius = 2.1f * s,
-                center = dot
-            )
-        }
-
-        drawCircle(
-            color = tint,
-            radius = 3.0f * s * centerScale.value,
-            center = center
-        )
     }
 }
 

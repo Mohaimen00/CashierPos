@@ -313,6 +313,7 @@ fun ThemeSettingsModal(
     onSetGuideArabic: (Boolean) -> Unit = {},
     onSetAutoCheckUpdates: (Boolean) -> Unit = {},
     onCheckForUpdates: () -> Unit = {},
+    onQuickCheckForUpdates: () -> Unit = onCheckForUpdates,
     onOpenAvailableUpdate: () -> Unit = {},
     onOpenAnalytics: () -> Unit = {},
     onCloseAnalytics: () -> Unit = {},
@@ -1642,13 +1643,26 @@ fun ThemeSettingsModal(
                                             com.example.util.AppUpdatePhase.NEEDS_INSTALL_PERMISSION ->
                                                 "Update ${appUpdateState.release?.tagName.orEmpty()}"
                                             com.example.util.AppUpdatePhase.DOWNLOADING -> "Downloading…"
+                                            com.example.util.AppUpdatePhase.ERROR -> "Retry"
                                             else -> if (hasUnseenUpdateNotes) "What's New" else "v${com.example.BuildConfig.VERSION_NAME}"
                                         }
+                                        val isChecking = appUpdateState.phase == com.example.util.AppUpdatePhase.CHECKING
+                                        val isDownloading = appUpdateState.phase == com.example.util.AppUpdatePhase.DOWNLOADING
+                                        val isError = appUpdateState.phase == com.example.util.AppUpdatePhase.ERROR
                                         Surface(
+                                            onClick = {
+                                                if (isUpdateReady || hasUnseenUpdateNotes) {
+                                                    onCheckForUpdates()
+                                                } else {
+                                                    onQuickCheckForUpdates()
+                                                }
+                                            },
+                                            enabled = !isChecking && !isDownloading,
                                             shape = RoundedCornerShape(6.dp),
                                             color = when {
                                                 isUpdateReady -> MaterialTheme.colorScheme.primaryContainer
                                                 hasUnseenUpdateNotes -> unseenDotBlue.copy(alpha = 0.14f)
+                                                isError -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
                                                 else -> MaterialTheme.colorScheme.surfaceContainerHigh
                                             },
                                             border = BorderStroke(
@@ -1656,21 +1670,36 @@ fun ThemeSettingsModal(
                                                 when {
                                                     isUpdateReady -> MaterialTheme.colorScheme.primary
                                                     hasUnseenUpdateNotes -> unseenDotBlue.copy(alpha = 0.55f)
+                                                    isError -> MaterialTheme.colorScheme.error.copy(alpha = 0.55f)
                                                     else -> MaterialTheme.colorScheme.outlineVariant
                                                 }
-                                            )
+                                            ),
+                                            modifier = Modifier.testTag("settings_updates_status_badge")
                                         ) {
-                                            Text(
-                                                text = badgeLabel,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = when {
-                                                    isUpdateReady -> MaterialTheme.colorScheme.onPrimaryContainer
-                                                    hasUnseenUpdateNotes -> unseenDotBlue
-                                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                                },
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp),
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                            )
+                                            ) {
+                                                if (isChecking) {
+                                                    CircularProgressIndicator(
+                                                        modifier = Modifier.size(11.dp),
+                                                        strokeWidth = 1.5.dp,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                                Text(
+                                                    text = badgeLabel,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = when {
+                                                        isUpdateReady -> MaterialTheme.colorScheme.onPrimaryContainer
+                                                        hasUnseenUpdateNotes -> unseenDotBlue
+                                                        isError -> MaterialTheme.colorScheme.onErrorContainer
+                                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                                    }
+                                                )
+                                            }
                                         }
                                     }
                                 }

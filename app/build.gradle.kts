@@ -12,8 +12,8 @@ android {
     applicationId = "io.github.mohaimen00.cashierpos"
     minSdk = 24
     targetSdk = 36
-    versionCode = 14
-    versionName = "2.7.6"
+    versionCode = 15
+    versionName = "2.7.7"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

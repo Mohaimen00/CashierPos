@@ -1328,6 +1328,27 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun quickCheckForUpdatesInPlace() {
+        val current = _appUpdateState.value
+        if (current.phase == com.example.util.AppUpdatePhase.CHECKING ||
+            current.phase == com.example.util.AppUpdatePhase.DOWNLOADING ||
+            current.isCheckingInDialog
+        ) return
+        _appUpdateState.value = current.copy(
+            phase = com.example.util.AppUpdatePhase.CHECKING,
+            statusMessage = "Checking GitHub…",
+            showDialog = false,
+            isCheckingInDialog = false
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            runUpdateCheck(
+                isManual = true,
+                keepNotesVisible = false,
+                openDialogOnlyIfAvailable = true
+            )
+        }
+    }
+
     fun checkForUpdatesManual(keepNotesVisible: Boolean = false) {
         val current = _appUpdateState.value
         if (current.phase == com.example.util.AppUpdatePhase.CHECKING ||
@@ -1352,7 +1373,11 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun runUpdateCheck(isManual: Boolean, keepNotesVisible: Boolean = false) {
+    private fun runUpdateCheck(
+        isManual: Boolean,
+        keepNotesVisible: Boolean = false,
+        openDialogOnlyIfAvailable: Boolean = false
+    ) {
         val currentVersion = com.example.BuildConfig.VERSION_NAME
         val etagToSend = if (isManual) null else cachedUpdateEtag
         val (result, newEtag) = try {
@@ -1396,7 +1421,16 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                     saveCachedLatestRelease(result.release)
                 }
                 savePendingUpdateRelease(null)
-                if (isManual) {
+                if (openDialogOnlyIfAvailable) {
+                    _appUpdateState.value = com.example.util.AppUpdateUiState(
+                        phase = com.example.util.AppUpdatePhase.UP_TO_DATE,
+                        release = resolvedRelease,
+                        statusMessage = "Up to date (v$currentVersion)",
+                        showDialog = false,
+                        hasUnseenNotes = computeHasUnseenNotes(resolvedRelease),
+                        isCheckingInDialog = false
+                    )
+                } else if (isManual) {
                     markReleaseNotesSeen(resolvedRelease)
                     _appUpdateState.value = com.example.util.AppUpdateUiState(
                         phase = com.example.util.AppUpdatePhase.UP_TO_DATE,
@@ -1422,7 +1456,20 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 val current = _appUpdateState.value
                 val resolvedRelease = current.release ?: loadCachedLatestRelease()
-                if (isManual &&
+                if (openDialogOnlyIfAvailable &&
+                    current.phase != com.example.util.AppUpdatePhase.AVAILABLE &&
+                    current.phase != com.example.util.AppUpdatePhase.READY_TO_INSTALL &&
+                    current.phase != com.example.util.AppUpdatePhase.NEEDS_INSTALL_PERMISSION
+                ) {
+                    _appUpdateState.value = com.example.util.AppUpdateUiState(
+                        phase = com.example.util.AppUpdatePhase.UP_TO_DATE,
+                        release = resolvedRelease,
+                        statusMessage = "Up to date (v$currentVersion)",
+                        showDialog = false,
+                        hasUnseenNotes = computeHasUnseenNotes(resolvedRelease),
+                        isCheckingInDialog = false
+                    )
+                } else if (isManual &&
                     current.phase != com.example.util.AppUpdatePhase.AVAILABLE &&
                     current.phase != com.example.util.AppUpdatePhase.READY_TO_INSTALL &&
                     current.phase != com.example.util.AppUpdatePhase.NEEDS_INSTALL_PERMISSION
@@ -1446,6 +1493,16 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                     _appUpdateState.value = current.copy(
                         phase = com.example.util.AppUpdatePhase.UP_TO_DATE,
                         showDialog = true,
+                        isCheckingInDialog = false
+                    )
+                } else if (openDialogOnlyIfAvailable) {
+                    val cached = _appUpdateState.value.release ?: loadCachedLatestRelease()
+                    _appUpdateState.value = com.example.util.AppUpdateUiState(
+                        phase = com.example.util.AppUpdatePhase.ERROR,
+                        release = cached,
+                        statusMessage = result.message,
+                        showDialog = false,
+                        hasUnseenNotes = _appUpdateState.value.hasUnseenNotes,
                         isCheckingInDialog = false
                     )
                 } else if (isManual) {

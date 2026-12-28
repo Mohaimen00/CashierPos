@@ -6,14 +6,18 @@ import android.content.ContextWrapper
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -114,6 +118,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
@@ -165,6 +170,90 @@ internal tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+/**
+ * Animated version of Material's [Icons.Default.Hub] icon (exact 24×24 viewport coordinates).
+ * When [isConnected] is true, the 5 stems link the center node to all 5 outer dots;
+ * when false, the stems retract cleanly leaving the exact outer-dot ring unlinked.
+ */
+@Composable
+fun AnimatedBeamLogo(
+    isConnected: Boolean,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    val connectionProgress by animateFloatAsState(
+        targetValue = if (isConnected) 1f else 0f,
+        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+        label = "beamLogoConnect"
+    )
+    val centerScale = remember { Animatable(1f) }
+    var hasComposed by remember { mutableStateOf(false) }
+    LaunchedEffect(isConnected) {
+        if (!hasComposed) {
+            hasComposed = true
+            return@LaunchedEffect
+        }
+        centerScale.animateTo(
+            targetValue = 1.12f,
+            animationSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing)
+        )
+        centerScale.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMedium
+            )
+        )
+    }
+
+    Canvas(modifier = modifier) {
+        val sx = size.width / 24f
+        val sy = size.height / 24f
+        val s = minOf(sx, sy)
+        val center = Offset(12f * sx, 12.5f * sy)
+
+        val outerDots = arrayOf(
+            Offset(12f * sx, 3f * sy),
+            Offset(21f * sx, 9.5f * sy),
+            Offset(18f * sx, 20f * sy),
+            Offset(6f * sx, 20f * sy),
+            Offset(3f * sx, 9.5f * sy)
+        )
+
+        if (connectionProgress > 0.01f) {
+            val lineColor = tint.copy(alpha = tint.alpha * (connectionProgress * 2.5f).coerceIn(0f, 1f))
+            val strokePx = 1.5f * s
+            val startFrac = 0.42f
+            val endFrac = startFrac + (1f - startFrac) * connectionProgress
+            for (dot in outerDots) {
+                val endX = center.x + (dot.x - center.x) * endFrac
+                val endY = center.y + (dot.y - center.y) * endFrac
+                drawLine(
+                    color = lineColor,
+                    start = center,
+                    end = Offset(endX, endY),
+                    strokeWidth = strokePx,
+                    cap = StrokeCap.Round
+                )
+            }
+        }
+
+        for (dot in outerDots) {
+            drawCircle(
+                color = tint,
+                radius = 3.0f * s,
+                center = dot
+            )
+        }
+
+        drawCircle(
+            color = tint,
+            radius = 4.5f * s * centerScale.value,
+            center = center
+        )
+    }
 }
 
 @Composable
@@ -294,10 +383,18 @@ fun ConnectedPeersModal(
                                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
                                 )
                             }
-                            Icon(
-                                imageVector = Icons.Default.Hub,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                            val animatedHeaderLogoTint by animateColorAsState(
+                                targetValue = if (isMeshEnabled) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                                },
+                                animationSpec = tween(durationMillis = 250),
+                                label = "beamPanelHeaderLogoTint"
+                            )
+                            AnimatedBeamLogo(
+                                isConnected = isMeshEnabled,
+                                tint = animatedHeaderLogoTint,
                                 modifier = Modifier.size(24.dp)
                             )
                         }
