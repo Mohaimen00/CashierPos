@@ -264,6 +264,14 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
     private val autoCheckUpdatesFlow = MutableStateFlow(prefs.getBoolean("auto_check_updates_v1", true))
     val autoCheckUpdates: StateFlow<Boolean> = autoCheckUpdatesFlow.asStateFlow()
 
+    private val isDocsArabicFlow = MutableStateFlow(prefs.getBoolean("docs_language_arabic_v1", false))
+    val isDocsArabic: StateFlow<Boolean> = isDocsArabicFlow.asStateFlow()
+
+    fun setDocsArabic(arabic: Boolean) {
+        isDocsArabicFlow.value = arabic
+        prefs.edit().putBoolean("docs_language_arabic_v1", arabic).apply()
+    }
+
     private val _appUpdateState = MutableStateFlow(com.example.util.AppUpdateUiState())
     val appUpdateState: StateFlow<com.example.util.AppUpdateUiState> = _appUpdateState.asStateFlow()
 
@@ -284,6 +292,47 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         com.example.util.GitHubAppUpdater.deserializeReleaseInfo(
             prefs.getString("pending_app_update_json_v1", null)
         )
+
+    private fun saveCachedLatestRelease(release: com.example.util.GitHubReleaseInfo?) {
+        if (release == null) {
+            prefs.edit().remove("cached_latest_release_json_v1").apply()
+        } else {
+            prefs.edit()
+                .putString("cached_latest_release_json_v1", com.example.util.GitHubAppUpdater.serializeReleaseInfo(release))
+                .apply()
+        }
+    }
+
+    private fun loadCachedLatestRelease(): com.example.util.GitHubReleaseInfo? =
+        com.example.util.GitHubAppUpdater.deserializeReleaseInfo(
+            prefs.getString("cached_latest_release_json_v1", null)
+        )
+
+    private var lastSeenReleaseNotesTag: String?
+        get() = prefs.getString("last_seen_release_notes_tag_v1", null)
+        set(value) {
+            if (value.isNullOrBlank()) {
+                prefs.edit().remove("last_seen_release_notes_tag_v1").apply()
+            } else {
+                prefs.edit().putString("last_seen_release_notes_tag_v1", value).apply()
+            }
+        }
+
+    private fun computeHasUnseenNotes(release: com.example.util.GitHubReleaseInfo?): Boolean {
+        if (release == null || release.releaseNotes.isBlank()) return false
+        val releaseNorm = com.example.util.GitHubAppUpdater.normalizeVersionString(release.tagName)
+        val seenNorm = com.example.util.GitHubAppUpdater.normalizeVersionString(lastSeenReleaseNotesTag.orEmpty())
+        return releaseNorm.isNotEmpty() && releaseNorm != seenNorm
+    }
+
+    private fun markReleaseNotesSeen(release: com.example.util.GitHubReleaseInfo?) {
+        if (release != null && release.releaseNotes.isNotBlank()) {
+            lastSeenReleaseNotesTag = com.example.util.GitHubAppUpdater.normalizeVersionString(release.tagName)
+        }
+        if (_appUpdateState.value.hasUnseenNotes) {
+            _appUpdateState.value = _appUpdateState.value.copy(hasUnseenNotes = false)
+        }
+    }
 
     private var lastAutoUpdateCheckMs: Long
         get() = prefs.getLong("last_auto_update_check_ms_v1", 0L)
@@ -764,16 +813,28 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
             repository.purgeExpiredRecentlyDeletedItems()
         }
         val savedRelease = loadPendingUpdateRelease()
-        if (savedRelease != null) {
-            if (com.example.util.GitHubAppUpdater.isNewerVersion(savedRelease.tagName, com.example.BuildConfig.VERSION_NAME)) {
-                _appUpdateState.value = com.example.util.AppUpdateUiState(
-                    phase = com.example.util.AppUpdatePhase.AVAILABLE,
-                    release = savedRelease,
-                    showDialog = false
-                )
-            } else {
+        val cachedLatest = loadCachedLatestRelease()
+        if (savedRelease != null && com.example.util.GitHubAppUpdater.isNewerVersion(savedRelease.tagName, com.example.BuildConfig.VERSION_NAME)) {
+            _appUpdateState.value = com.example.util.AppUpdateUiState(
+                phase = com.example.util.AppUpdatePhase.AVAILABLE,
+                release = savedRelease,
+                showDialog = false,
+                hasUnseenNotes = computeHasUnseenNotes(savedRelease)
+            )
+        } else {
+            if (savedRelease != null) {
+                saveCachedLatestRelease(savedRelease)
                 savePendingUpdateRelease(null)
                 com.example.util.GitHubAppUpdater.clearCachedUpdateApks(getApplication())
+            }
+            val currentRelease = savedRelease ?: cachedLatest
+            if (currentRelease != null) {
+                _appUpdateState.value = com.example.util.AppUpdateUiState(
+                    phase = com.example.util.AppUpdatePhase.IDLE,
+                    release = currentRelease,
+                    showDialog = false,
+                    hasUnseenNotes = computeHasUnseenNotes(currentRelease)
+                )
             }
         }
         checkForUpdatesIfDue()
@@ -1267,20 +1328,31 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun checkForUpdatesManual() {
-        if (_appUpdateState.value.phase == com.example.util.AppUpdatePhase.CHECKING ||
-            _appUpdateState.value.phase == com.example.util.AppUpdatePhase.DOWNLOADING
+    fun checkForUpdatesManual(keepNotesVisible: Boolean = false) {
+        val current = _appUpdateState.value
+        if (current.phase == com.example.util.AppUpdatePhase.CHECKING ||
+            current.phase == com.example.util.AppUpdatePhase.DOWNLOADING ||
+            current.isCheckingInDialog
         ) return
-        _appUpdateState.value = _appUpdateState.value.copy(
-            phase = com.example.util.AppUpdatePhase.CHECKING,
-            statusMessage = "Checking GitHub…"
-        )
+        if (keepNotesVisible && current.release != null) {
+            _appUpdateState.value = current.copy(
+                phase = com.example.util.AppUpdatePhase.UP_TO_DATE,
+                showDialog = true,
+                isCheckingInDialog = true
+            )
+        } else {
+            _appUpdateState.value = current.copy(
+                phase = com.example.util.AppUpdatePhase.CHECKING,
+                statusMessage = "Checking GitHub…",
+                isCheckingInDialog = false
+            )
+        }
         viewModelScope.launch(Dispatchers.IO) {
-            runUpdateCheck(isManual = true)
+            runUpdateCheck(isManual = true, keepNotesVisible = keepNotesVisible)
         }
     }
 
-    private fun runUpdateCheck(isManual: Boolean) {
+    private fun runUpdateCheck(isManual: Boolean, keepNotesVisible: Boolean = false) {
         val currentVersion = com.example.BuildConfig.VERSION_NAME
         val etagToSend = if (isManual) null else cachedUpdateEtag
         val (result, newEtag) = try {
@@ -1298,26 +1370,49 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                     cachedUpdateEtag = newEtag
                 }
                 savePendingUpdateRelease(result.release)
+                saveCachedLatestRelease(result.release)
+                val dialogOpen = isManual || _appUpdateState.value.showDialog
+                val unseen = if (dialogOpen) {
+                    markReleaseNotesSeen(result.release)
+                    false
+                } else {
+                    computeHasUnseenNotes(result.release)
+                }
                 _appUpdateState.value = com.example.util.AppUpdateUiState(
                     phase = com.example.util.AppUpdatePhase.AVAILABLE,
                     release = result.release,
-                    showDialog = isManual
+                    showDialog = dialogOpen,
+                    hasUnseenNotes = unseen,
+                    isCheckingInDialog = false
                 )
             }
-            com.example.util.UpdateCheckResult.UpToDate -> {
+            is com.example.util.UpdateCheckResult.UpToDate -> {
                 lastAutoUpdateCheckMs = System.currentTimeMillis()
                 if (!newEtag.isNullOrBlank()) {
                     cachedUpdateEtag = newEtag
                 }
+                val resolvedRelease = result.release ?: loadCachedLatestRelease()
+                if (result.release != null) {
+                    saveCachedLatestRelease(result.release)
+                }
                 savePendingUpdateRelease(null)
                 if (isManual) {
+                    markReleaseNotesSeen(resolvedRelease)
                     _appUpdateState.value = com.example.util.AppUpdateUiState(
                         phase = com.example.util.AppUpdatePhase.UP_TO_DATE,
+                        release = resolvedRelease,
                         statusMessage = "Up to date (v$currentVersion)",
-                        showDialog = false
+                        showDialog = true,
+                        hasUnseenNotes = false,
+                        isCheckingInDialog = false
                     )
                 } else if (_appUpdateState.value.phase != com.example.util.AppUpdatePhase.DOWNLOADING) {
-                    _appUpdateState.value = com.example.util.AppUpdateUiState()
+                    _appUpdateState.value = com.example.util.AppUpdateUiState(
+                        phase = com.example.util.AppUpdatePhase.IDLE,
+                        release = resolvedRelease,
+                        hasUnseenNotes = computeHasUnseenNotes(resolvedRelease),
+                        isCheckingInDialog = false
+                    )
                 }
             }
             com.example.util.UpdateCheckResult.NotModified -> {
@@ -1325,29 +1420,91 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                 if (!newEtag.isNullOrBlank()) {
                     cachedUpdateEtag = newEtag
                 }
-                if (isManual && _appUpdateState.value.release == null) {
+                val current = _appUpdateState.value
+                val resolvedRelease = current.release ?: loadCachedLatestRelease()
+                if (isManual &&
+                    current.phase != com.example.util.AppUpdatePhase.AVAILABLE &&
+                    current.phase != com.example.util.AppUpdatePhase.READY_TO_INSTALL &&
+                    current.phase != com.example.util.AppUpdatePhase.NEEDS_INSTALL_PERMISSION
+                ) {
+                    markReleaseNotesSeen(resolvedRelease)
                     _appUpdateState.value = com.example.util.AppUpdateUiState(
                         phase = com.example.util.AppUpdatePhase.UP_TO_DATE,
+                        release = resolvedRelease,
                         statusMessage = "Up to date (v$currentVersion)",
-                        showDialog = false
+                        showDialog = true,
+                        hasUnseenNotes = false,
+                        isCheckingInDialog = false
                     )
+                } else if (current.isCheckingInDialog) {
+                    _appUpdateState.value = current.copy(isCheckingInDialog = false)
                 }
             }
             is com.example.util.UpdateCheckResult.Error -> {
-                if (isManual) {
-                    _appUpdateState.value = com.example.util.AppUpdateUiState(
-                        phase = com.example.util.AppUpdatePhase.ERROR,
-                        statusMessage = result.message,
-                        showDialog = true
+                if (keepNotesVisible) {
+                    val current = _appUpdateState.value
+                    _appUpdateState.value = current.copy(
+                        phase = com.example.util.AppUpdatePhase.UP_TO_DATE,
+                        showDialog = true,
+                        isCheckingInDialog = false
                     )
+                } else if (isManual) {
+                    val cached = _appUpdateState.value.release ?: loadCachedLatestRelease()
+                    if (cached != null && cached.releaseNotes.isNotBlank()) {
+                        markReleaseNotesSeen(cached)
+                        _appUpdateState.value = com.example.util.AppUpdateUiState(
+                            phase = com.example.util.AppUpdatePhase.UP_TO_DATE,
+                            release = cached,
+                            statusMessage = "Up to date (v$currentVersion)",
+                            showDialog = true,
+                            hasUnseenNotes = false,
+                            isCheckingInDialog = false
+                        )
+                    } else {
+                        _appUpdateState.value = com.example.util.AppUpdateUiState(
+                            phase = com.example.util.AppUpdatePhase.ERROR,
+                            release = cached,
+                            statusMessage = result.message,
+                            showDialog = true,
+                            hasUnseenNotes = _appUpdateState.value.hasUnseenNotes,
+                            isCheckingInDialog = false
+                        )
+                    }
                 }
             }
         }
     }
 
     fun openAvailableUpdateDialog() {
-        if (_appUpdateState.value.release != null) {
-            _appUpdateState.value = _appUpdateState.value.copy(showDialog = true)
+        val current = _appUpdateState.value
+        if (current.release != null) {
+            markReleaseNotesSeen(current.release)
+            _appUpdateState.value = current.copy(showDialog = true, hasUnseenNotes = false)
+        }
+    }
+
+    fun openUpdateNotesOrCheck() {
+        val current = _appUpdateState.value
+        val cached = current.release ?: loadCachedLatestRelease()
+        if (current.release != null &&
+            (current.phase == com.example.util.AppUpdatePhase.AVAILABLE ||
+                current.phase == com.example.util.AppUpdatePhase.READY_TO_INSTALL ||
+                current.phase == com.example.util.AppUpdatePhase.NEEDS_INSTALL_PERMISSION)
+        ) {
+            openAvailableUpdateDialog()
+        } else if (cached != null) {
+            markReleaseNotesSeen(cached)
+            _appUpdateState.value = current.copy(
+                phase = com.example.util.AppUpdatePhase.UP_TO_DATE,
+                release = cached,
+                statusMessage = "Up to date (v${com.example.BuildConfig.VERSION_NAME})",
+                showDialog = true,
+                hasUnseenNotes = false,
+                isCheckingInDialog = false
+            )
+            checkForUpdatesManual(keepNotesVisible = true)
+        } else {
+            checkForUpdatesManual(keepNotesVisible = false)
         }
     }
 

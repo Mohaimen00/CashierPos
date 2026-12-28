@@ -9,6 +9,7 @@ import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColor
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -20,11 +21,13 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -33,6 +36,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,6 +44,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -217,6 +222,7 @@ fun PosMainScreen(
     val isAnalyticsOpen by viewModel.isAnalyticsOpen.collectAsStateWithLifecycle()
     val autoCheckUpdates by viewModel.autoCheckUpdates.collectAsStateWithLifecycle()
     val appUpdateState by viewModel.appUpdateState.collectAsStateWithLifecycle()
+    val isDocsArabic by viewModel.isDocsArabic.collectAsStateWithLifecycle()
     val effectiveTopLeftBadgeState = remember(uiState.maintenanceSyncBadgeState, appUpdateState) {
         resolveTopLeftBadgeState(uiState.maintenanceSyncBadgeState, appUpdateState)
     }
@@ -477,26 +483,37 @@ fun PosMainScreen(
                 )
             },
             bottomBar = {
-                if (selectionState.isSelectionMode) {
-                    MultiSelectBottomBar(
-                        selectedCount = selectionState.selectedIds.size,
-                        onSelectAll = viewModel::selectAllVisibleItems,
-                        onCancel = viewModel::exitSelectionMode,
-                        onMoveSelected = viewModel::requestMoveSelectedToCategory,
-                        onDeleteSelected = viewModel::requestDeleteSelected
-                    )
-                } else {
-                    PosBottomNavBar(
-                        onScanClick = {
-                            overflowExpanded = false
-                            viewModel.openBarcodeScanner(forCreateModal = false)
-                        },
-                        onCreateClick = {
-                            overflowExpanded = false
-                            viewModel.openCreateModal()
-                        },
-                        onMoreClick = { overflowExpanded = !overflowExpanded }
-                    )
+                AnimatedContent(
+                    targetState = selectionState.isSelectionMode,
+                    transitionSpec = {
+                        (fadeIn(tween(180)) + slideInVertically(tween(180)) { it / 3 })
+                            .togetherWith(fadeOut(tween(130)) + slideOutVertically(tween(130)) { it / 3 })
+                    },
+                    label = "bottomBarModeTransition"
+                ) { inSelectionMode ->
+                    if (inSelectionMode) {
+                        MultiSelectBottomBar(
+                            selectedCount = selectionState.selectedIds.size,
+                            onSelectAll = viewModel::selectAllVisibleItems,
+                            onCancel = viewModel::exitSelectionMode,
+                            onMoveSelected = viewModel::requestMoveSelectedToCategory,
+                            onDeleteSelected = viewModel::requestDeleteSelected
+                        )
+                    } else {
+                        PosBottomNavBar(
+                            hasUnseenUpdateNotes = appUpdateState.hasUnseenNotes,
+                            isMoreMenuExpanded = overflowExpanded,
+                            onScanClick = {
+                                overflowExpanded = false
+                                viewModel.openBarcodeScanner(forCreateModal = false)
+                            },
+                            onCreateClick = {
+                                overflowExpanded = false
+                                viewModel.openCreateModal()
+                            },
+                            onMoreClick = { overflowExpanded = !overflowExpanded }
+                        )
+                    }
                 }
             }
         ) { innerPadding ->
@@ -976,6 +993,7 @@ fun PosMainScreen(
         UpwardExpandingMoreMenu(
             expanded = overflowExpanded,
             currentSortOrder = uiState.sortOrder,
+            hasUnseenUpdateNotes = appUpdateState.hasUnseenNotes,
             onDismiss = { overflowExpanded = false },
             onSortOrderChange = {
                 overflowExpanded = false
@@ -1163,8 +1181,10 @@ fun PosMainScreen(
                     onOpenExperimentalFeatures = viewModel::openExperimentalFeatures,
                     autoCheckUpdates = autoCheckUpdates,
                     appUpdateState = appUpdateState,
+                    isGuideArabic = isDocsArabic,
+                    onSetGuideArabic = viewModel::setDocsArabic,
                     onSetAutoCheckUpdates = viewModel::setAutoCheckUpdatesEnabled,
-                    onCheckForUpdates = viewModel::checkForUpdatesManual,
+                    onCheckForUpdates = viewModel::openUpdateNotesOrCheck,
                     onOpenAvailableUpdate = viewModel::openAvailableUpdateDialog,
                     onOpenAnalytics = viewModel::openAnalyticsDashboard,
                     onCloseAnalytics = viewModel::closeAnalyticsDashboard,
@@ -1446,10 +1466,14 @@ fun PosMainScreen(
         if (appUpdateState.showDialog) {
             AppUpdateModal(
                 updateState = appUpdateState,
+                isArabic = isDocsArabic,
+                onSetArabic = viewModel::setDocsArabic,
                 onStartDownload = { viewModel.startDownloadUpdate(fromIndicator = false) },
                 onInstallNow = { viewModel.installDownloadedUpdate(context) },
                 onRetry = {
-                    if (appUpdateState.release?.apkDownloadUrl != null) {
+                    if (appUpdateState.phase == com.example.util.AppUpdatePhase.UP_TO_DATE) {
+                        viewModel.checkForUpdatesManual(keepNotesVisible = true)
+                    } else if (appUpdateState.release?.apkDownloadUrl != null) {
                         viewModel.startDownloadUpdate(fromIndicator = false)
                     } else {
                         viewModel.checkForUpdatesManual()
@@ -1467,6 +1491,7 @@ fun PosMainScreen(
 private fun UpwardExpandingMoreMenu(
     expanded: Boolean,
     currentSortOrder: SortOrder,
+    hasUnseenUpdateNotes: Boolean = false,
     onDismiss: () -> Unit,
     onSortOrderChange: (SortOrder) -> Unit,
     onOpenCategories: () -> Unit,
@@ -1702,7 +1727,8 @@ private fun UpwardExpandingMoreMenu(
                             label = stringResource(R.string.menu_settings),
                             icon = Icons.Default.Settings,
                             onClick = onOpenSettings,
-                            testTag = "menu_theme_settings"
+                            testTag = "menu_theme_settings",
+                            showUnseenDot = hasUnseenUpdateNotes
                         )
                     }
                 }
@@ -1716,7 +1742,8 @@ private fun MoreMenuRowItem(
     label: String,
     icon: ImageVector,
     onClick: () -> Unit,
-    testTag: String
+    testTag: String,
+    showUnseenDot: Boolean = false
 ) {
     Row(
         modifier = Modifier
@@ -1737,8 +1764,18 @@ private fun MoreMenuRowItem(
         Text(
             text = label,
             style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
         )
+        if (showUnseenDot) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF3B82F6))
+                    .testTag("${testTag}_unseen_dot")
+            )
+        }
     }
 }
 
@@ -1822,292 +1859,299 @@ private fun PosTopBarWithCategoriesAndSearch(
                     .windowInsetsPadding(WindowInsets.statusBars)
                     .padding(horizontal = 10.dp, vertical = 7.dp)
             ) {
-            if (isSearchExpanded || searchQuery.isNotBlank()) {
-                // Expanded Search Bar Mode
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    // Total Items Saved Counter Badge on the far left
-                    TotalItemsSavedBadge(
-                        totalCount = totalItemsCount,
-                        maintenanceSyncBadgeState = maintenanceSyncBadgeState,
-                        onUnlockHiddenBarcode = onUnlockHiddenBarcode,
-                        onReopenActiveSync = onReopenActiveSync,
-                        onTapUpdateIndicator = onTapUpdateIndicator,
-                        onBadgeTapWhileActive = onBadgeTapWhileActive
-                    )
+            val showExpandedSearch = isSearchExpanded || searchQuery.isNotBlank()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 50.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                // Total saved items counter pinned on the far left
+                TotalItemsSavedBadge(
+                    totalCount = totalItemsCount,
+                    maintenanceSyncBadgeState = maintenanceSyncBadgeState,
+                    onUnlockHiddenBarcode = onUnlockHiddenBarcode,
+                    onReopenActiveSync = onReopenActiveSync,
+                    onTapUpdateIndicator = onTapUpdateIndicator,
+                    onBadgeTapWhileActive = onBadgeTapWhileActive
+                )
 
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { onQueryChange(normalizeToWesternDigits(it)) },
-                        leadingIcon = {
-                            IconButton(
-                                onClick = {
-                                    focusManager.clearFocus(force = true)
-                                    keyboardController?.hide()
-                                    onOpenVisualSearch()
-                                },
-                                modifier = Modifier.testTag("image_search_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.ImageSearch,
-                                    contentDescription = stringResource(R.string.image_search_desc),
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        },
-                        trailingIcon = {
-                            IconButton(
-                                onClick = {
-                                    if (searchQuery.isNotBlank()) {
-                                        onClearQuery()
-                                    } else {
-                                        focusManager.clearFocus(force = true)
-                                        keyboardController?.hide()
-                                        onCollapseSearch()
-                                    }
-                                },
-                                modifier = Modifier.testTag("collapse_search_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = stringResource(R.string.clear_search_desc)
-                                )
-                            }
-                        },
-                        singleLine = true,
-                        textStyle = LocalTextStyle.current.copy(
-                            textDirection = TextDirection.ContentOrRtl
-                        ),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(
-                            onSearch = {
-                                onSubmitSearch()
-                                focusManager.clearFocus(force = true)
-                                keyboardController?.hide()
-                            }
-                        ),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .focusRequester(searchFocusRequester)
-                            .testTag("fuzzy_search_input")
-                    )
-
-                    // Mesh Network Quick Status Badge Button (Expanded Mode)
-                    MeshQuickStatusBadge(
-                        isMeshEnabled = isMeshEnabled,
-                        connectedPeersCount = connectedPeersCount,
-                        beamTrayCount = beamTrayCount,
-                        selectedItemsCount = selectedItemsCount,
-                        onClick = onOpenMeshModal,
-                        onLongClick = onToggleMeshHold
-                    )
-                }
-
-                // Search History Suggestions Bar (tap to apply, long-press to delete immediately)
-                AnimatedVisibility(
-                    visible = displayedHistory.isNotEmpty(),
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically()
-                ) {
-                    LazyRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp)
-                            .testTag("search_history_row"),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        itemsIndexed(
-                            items = displayedHistory,
-                            key = { _, term -> term }
-                        ) { index, term ->
-                            val isActiveTerm = searchQuery.trim().equals(term, ignoreCase = true)
-                            val isMatchingPrefix = searchQuery.isNotBlank() &&
-                                !isActiveTerm &&
-                                term.contains(searchQuery.trim(), ignoreCase = true)
-
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = when {
-                                    isActiveTerm -> MaterialTheme.colorScheme.primaryContainer
-                                    isMatchingPrefix -> MaterialTheme.colorScheme.secondaryContainer
-                                    else -> MaterialTheme.colorScheme.surfaceContainerLow
-                                },
-                                border = BorderStroke(
-                                    width = 1.dp,
-                                    color = when {
-                                        isActiveTerm -> MaterialTheme.colorScheme.primary
-                                        isMatchingPrefix -> MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-                                        else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-                                    }
-                                ),
-                                modifier = Modifier
-                                    .combinedClickable(
+                AnimatedContent(
+                    targetState = showExpandedSearch,
+                    modifier = Modifier.weight(1f),
+                    transitionSpec = {
+                        (fadeIn(tween(180)) + expandHorizontally(expandFrom = Alignment.End, animationSpec = tween(200)))
+                            .togetherWith(fadeOut(tween(130)) + shrinkHorizontally(shrinkTowards = Alignment.End, animationSpec = tween(170)))
+                    },
+                    label = "topBarSearchExpand"
+                ) { expanded ->
+                    if (expanded) {
+                        // Expanded Search Bar Mode
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { onQueryChange(normalizeToWesternDigits(it)) },
+                                leadingIcon = {
+                                    IconButton(
                                         onClick = {
-                                            if (isActiveTerm) {
-                                                onQueryChange("")
+                                            focusManager.clearFocus(force = true)
+                                            keyboardController?.hide()
+                                            onOpenVisualSearch()
+                                        },
+                                        modifier = Modifier.testTag("image_search_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.ImageSearch,
+                                            contentDescription = stringResource(R.string.image_search_desc),
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                },
+                                trailingIcon = {
+                                    IconButton(
+                                        onClick = {
+                                            if (searchQuery.isNotBlank()) {
+                                                onClearQuery()
                                             } else {
-                                                onSelectHistoryTerm(term)
                                                 focusManager.clearFocus(force = true)
                                                 keyboardController?.hide()
+                                                onCollapseSearch()
                                             }
                                         },
-                                        onLongClick = {
-                                            onRemoveHistoryTerm(term)
-                                        }
-                                    )
-                                    .testTag("search_history_chip_$index")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.History,
-                                        contentDescription = null,
-                                        tint = if (isActiveTerm) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.primary
-                                        },
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Text(
-                                        text = term,
-                                        style = MaterialTheme.typography.labelLarge.copy(
-                                            textDirection = TextDirection.ContentOrRtl
-                                        ),
-                                        fontWeight = if (isActiveTerm || isMatchingPrefix) {
-                                            FontWeight.SemiBold
-                                        } else {
-                                            FontWeight.Medium
-                                        },
-                                        color = if (isActiveTerm) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-                // Default Mode: Total Items on the far left, fixed 'All' category, scrollable category icons, Mesh button, and Search button
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 50.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    // Total saved items counter in the far left, left of the fixed 'All' category
-                    TotalItemsSavedBadge(
-                        totalCount = totalItemsCount,
-                        maintenanceSyncBadgeState = maintenanceSyncBadgeState,
-                        onUnlockHiddenBarcode = onUnlockHiddenBarcode,
-                        onReopenActiveSync = onReopenActiveSync,
-                        onTapUpdateIndicator = onTapUpdateIndicator,
-                        onBadgeTapWhileActive = onBadgeTapWhileActive
-                    )
-
-                    // Fixed 'All' category pinned outside the scrollable row
-                    SmallCategoryIconButton(
-                        label = "All",
-                        icon = Icons.Default.Apps,
-                        selected = selectedCategory.isBlank(),
-                        onClick = { onSelectCategory("") },
-                        modifier = Modifier.testTag("category_chip_all")
-                    )
-
-                    // Scrollable user categories row
-                    LazyRow(
-                        state = categoryRowState,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp)
-                            .testTag("categories_icon_row"),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        items(categories, key = { it.id }) { cat ->
-                            val isSelected = selectedCategory.equals(cat.name, ignoreCase = true)
-                            SmallCategoryIconButton(
-                                label = cat.name,
-                                icon = CategoryIconOption.iconForKey(cat.iconKey),
-                                selected = isSelected,
-                                onClick = {
-                                    if (!isSelected) {
-                                        onSelectCategory(cat.name)
+                                        modifier = Modifier.testTag("collapse_search_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = stringResource(R.string.clear_search_desc)
+                                        )
                                     }
                                 },
-                                modifier = Modifier.testTag("category_chip_${cat.name}")
+                                singleLine = true,
+                                textStyle = LocalTextStyle.current.copy(
+                                    textDirection = TextDirection.ContentOrRtl
+                                ),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(
+                                    onSearch = {
+                                        onSubmitSearch()
+                                        focusManager.clearFocus(force = true)
+                                        keyboardController?.hide()
+                                    }
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .focusRequester(searchFocusRequester)
+                                    .testTag("fuzzy_search_input")
+                            )
+
+                            // Mesh Network Quick Status Badge Button (Expanded Mode)
+                            MeshQuickStatusBadge(
+                                isMeshEnabled = isMeshEnabled,
+                                connectedPeersCount = connectedPeersCount,
+                                beamTrayCount = beamTrayCount,
+                                selectedItemsCount = selectedItemsCount,
+                                onClick = onOpenMeshModal,
+                                onLongClick = onToggleMeshHold
                             )
                         }
+                    } else {
+                        // Default Mode: fixed 'All' category, scrollable category icons, Mesh button, and Search button
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            // Fixed 'All' category pinned outside the scrollable row
+                            SmallCategoryIconButton(
+                                label = "All",
+                                icon = Icons.Default.Apps,
+                                selected = selectedCategory.isBlank(),
+                                onClick = { onSelectCategory("") },
+                                modifier = Modifier.testTag("category_chip_all")
+                            )
 
-                        item(key = "__ADD_CATEGORY__") {
+                            // Scrollable user categories row
+                            LazyRow(
+                                state = categoryRowState,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp)
+                                    .testTag("categories_icon_row"),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                items(categories, key = { it.id }) { cat ->
+                                    val isSelected = selectedCategory.equals(cat.name, ignoreCase = true)
+                                    SmallCategoryIconButton(
+                                        label = cat.name,
+                                        icon = CategoryIconOption.iconForKey(cat.iconKey),
+                                        selected = isSelected,
+                                        onClick = {
+                                            if (!isSelected) {
+                                                onSelectCategory(cat.name)
+                                            }
+                                        },
+                                        modifier = Modifier.testTag("category_chip_${cat.name}")
+                                    )
+                                }
+
+                                item(key = "__ADD_CATEGORY__") {
+                                    Surface(
+                                        onClick = { onOpenCategoryManager(null) },
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                        modifier = Modifier
+                                            .requiredSize(44.dp)
+                                            .testTag("add_category_top_button")
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Default.Add,
+                                                contentDescription = "Manage Categories",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(19.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Mesh Network Quick Status Badge Button (Default Collapsed Mode)
+                            MeshQuickStatusBadge(
+                                isMeshEnabled = isMeshEnabled,
+                                connectedPeersCount = connectedPeersCount,
+                                beamTrayCount = beamTrayCount,
+                                selectedItemsCount = selectedItemsCount,
+                                onClick = onOpenMeshModal,
+                                onLongClick = onToggleMeshHold
+                            )
+
+                            // Compact Search Button (expands search bar when tapped)
                             Surface(
-                                onClick = { onOpenCategoryManager(null) },
+                                onClick = onExpandSearch,
                                 shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                                 modifier = Modifier
                                     .requiredSize(44.dp)
-                                    .testTag("add_category_top_button")
+                                    .testTag("expand_search_button")
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = Icons.Default.Add,
-                                        contentDescription = "Manage Categories",
+                                        imageVector = Icons.Default.Search,
+                                        contentDescription = "Search",
                                         tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(19.dp)
+                                        modifier = Modifier.size(21.dp)
                                     )
                                 }
                             }
                         }
                     }
+                }
+            }
 
-                    // Mesh Network Quick Status Badge Button (Default Collapsed Mode)
-                    MeshQuickStatusBadge(
-                        isMeshEnabled = isMeshEnabled,
-                        connectedPeersCount = connectedPeersCount,
-                        beamTrayCount = beamTrayCount,
-                        selectedItemsCount = selectedItemsCount,
-                        onClick = onOpenMeshModal,
-                        onLongClick = onToggleMeshHold
-                    )
+            // Search History Suggestions Bar (tap to apply, long-press to delete immediately)
+            AnimatedVisibility(
+                visible = showExpandedSearch && displayedHistory.isNotEmpty(),
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                        .testTag("search_history_row"),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    itemsIndexed(
+                        items = displayedHistory,
+                        key = { _, term -> term }
+                    ) { index, term ->
+                        val isActiveTerm = searchQuery.trim().equals(term, ignoreCase = true)
+                        val isMatchingPrefix = searchQuery.isNotBlank() &&
+                            !isActiveTerm &&
+                            term.contains(searchQuery.trim(), ignoreCase = true)
 
-                    // Compact Search Button (expands search bar when tapped)
-                    Surface(
-                        onClick = onExpandSearch,
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        modifier = Modifier
-                            .requiredSize(44.dp)
-                            .testTag("expand_search_button")
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.Search,
-                                contentDescription = "Search",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(21.dp)
-                            )
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = when {
+                                isActiveTerm -> MaterialTheme.colorScheme.primaryContainer
+                                isMatchingPrefix -> MaterialTheme.colorScheme.secondaryContainer
+                                else -> MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = when {
+                                    isActiveTerm -> MaterialTheme.colorScheme.primary
+                                    isMatchingPrefix -> MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                                    else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                                }
+                            ),
+                            modifier = Modifier
+                                .combinedClickable(
+                                    onClick = {
+                                        if (isActiveTerm) {
+                                            onQueryChange("")
+                                        } else {
+                                            onSelectHistoryTerm(term)
+                                            focusManager.clearFocus(force = true)
+                                            keyboardController?.hide()
+                                        }
+                                    },
+                                    onLongClick = {
+                                        onRemoveHistoryTerm(term)
+                                    }
+                                )
+                                .testTag("search_history_chip_$index")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.History,
+                                    contentDescription = null,
+                                    tint = if (isActiveTerm) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    },
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = term,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        textDirection = TextDirection.ContentOrRtl
+                                    ),
+                                    fontWeight = if (isActiveTerm || isMatchingPrefix) {
+                                        FontWeight.SemiBold
+                                    } else {
+                                        FontWeight.Medium
+                                    },
+                                    color = if (isActiveTerm) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
@@ -3352,6 +3396,13 @@ private fun MeshQuickStatusBadge(
 
     val isReadyToAddSelection = selectedItemsCount > 0
     val hasBeamTrayItems = beamTrayCount > 0
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.92f else 1f,
+        animationSpec = tween(durationMillis = 120),
+        label = "meshPressScale"
+    )
 
     Surface(
         shape = RoundedCornerShape(12.dp),
@@ -3372,7 +3423,10 @@ private fun MeshQuickStatusBadge(
         ),
         modifier = Modifier
             .requiredSize(44.dp)
+            .scale(pressScale)
             .combinedClickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
                 onClick = onClick,
                 onLongClick = onLongClick
             )
@@ -3382,17 +3436,24 @@ private fun MeshQuickStatusBadge(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = if (isReadyToAddSelection) Icons.Default.NearMe else Icons.Default.Hub,
-                contentDescription = if (isReadyToAddSelection) "Add selected items to Beam Tray" else "P2P Mesh Network",
-                tint = when {
-                    isReadyToAddSelection -> MaterialTheme.colorScheme.onPrimary
-                    hasBeamTrayItems || (isMeshEnabled && connectedPeersCount > 0) -> MaterialTheme.colorScheme.primary
-                    isMeshEnabled -> MaterialTheme.colorScheme.onSurface
-                    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                },
-                modifier = Modifier.requiredSize(20.dp)
-            )
+            if (isReadyToAddSelection) {
+                Icon(
+                    imageVector = Icons.Default.NearMe,
+                    contentDescription = "Add selected items to Beam Tray",
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.requiredSize(20.dp)
+                )
+            } else {
+                AnimatedBeamLogo(
+                    isConnected = isMeshEnabled,
+                    tint = when {
+                        hasBeamTrayItems || (isMeshEnabled && connectedPeersCount > 0) -> MaterialTheme.colorScheme.primary
+                        isMeshEnabled -> MaterialTheme.colorScheme.onSurface
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                    },
+                    modifier = Modifier.requiredSize(20.dp)
+                )
+            }
             val badgeCount = when {
                 isReadyToAddSelection -> selectedItemsCount
                 hasBeamTrayItems -> beamTrayCount
@@ -3445,6 +3506,92 @@ private fun MeshQuickStatusBadge(
 }
 
 @Composable
+private fun AnimatedBeamLogo(
+    isConnected: Boolean,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    val connectionProgress by animateFloatAsState(
+        targetValue = if (isConnected) 1f else 0f,
+        animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing),
+        label = "beamLogoConnect"
+    )
+    val centerScale = remember { Animatable(1f) }
+    var hasComposed by remember { mutableStateOf(false) }
+    LaunchedEffect(isConnected) {
+        if (!hasComposed) {
+            hasComposed = true
+            return@LaunchedEffect
+        }
+        centerScale.animateTo(
+            targetValue = 1.3f,
+            animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing)
+        )
+        centerScale.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMedium
+            )
+        )
+    }
+
+    Canvas(modifier = modifier) {
+        val sx = size.width / 24f
+        val sy = size.height / 24f
+        val s = minOf(sx, sy)
+        val center = Offset(12f * sx, 12f * sy)
+
+        val outerDisconnected = arrayOf(
+            Offset(12f, 4.2f),
+            Offset(18.8f, 16.5f),
+            Offset(5.2f, 16.5f)
+        )
+        val outerConnected = arrayOf(
+            Offset(12f, 5.2f),
+            Offset(18.0f, 15.8f),
+            Offset(6.0f, 15.8f)
+        )
+
+        val dots = Array(3) { i ->
+            val dx = outerDisconnected[i].x + (outerConnected[i].x - outerDisconnected[i].x) * connectionProgress
+            val dy = outerDisconnected[i].y + (outerConnected[i].y - outerDisconnected[i].y) * connectionProgress
+            Offset(dx * sx, dy * sy)
+        }
+
+        if (connectionProgress > 0.02f) {
+            val lineColor = tint.copy(alpha = tint.alpha * connectionProgress)
+            val strokePx = 2.0f * s
+            for (dot in dots) {
+                val endX = center.x + (dot.x - center.x) * connectionProgress
+                val endY = center.y + (dot.y - center.y) * connectionProgress
+                drawLine(
+                    color = lineColor,
+                    start = center,
+                    end = Offset(endX, endY),
+                    strokeWidth = strokePx,
+                    cap = StrokeCap.Round
+                )
+            }
+        }
+
+        for (dot in dots) {
+            drawCircle(
+                color = tint,
+                radius = 2.1f * s,
+                center = dot
+            )
+        }
+
+        drawCircle(
+            color = tint,
+            radius = 3.0f * s * centerScale.value,
+            center = center
+        )
+    }
+}
+
+@Composable
 private fun SmallCategoryIconButton(
     label: String,
     icon: ImageVector,
@@ -3452,14 +3599,30 @@ private fun SmallCategoryIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer
+        else MaterialTheme.colorScheme.surfaceContainerLow,
+        animationSpec = tween(durationMillis = 150),
+        label = "categoryContainerColor"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.outline,
+        animationSpec = tween(durationMillis = 150),
+        label = "categoryBorderColor"
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+        animationSpec = tween(durationMillis = 150),
+        label = "categoryIconTint"
+    )
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer
-        else MaterialTheme.colorScheme.surfaceContainerLow,
+        color = containerColor,
         border = BorderStroke(
             width = if (selected) 1.5.dp else 1.dp,
-            color = if (selected) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.outline
+            color = borderColor
         ),
         modifier = modifier
             .height(44.dp)
@@ -3474,8 +3637,7 @@ private fun SmallCategoryIconButton(
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = if (selected) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                tint = iconTint,
                 modifier = Modifier.requiredSize(17.dp)
             )
             Text(
@@ -3605,10 +3767,17 @@ private fun sortOrderShortLabel(sortOrder: SortOrder): String = when (sortOrder)
 
 @Composable
 private fun PosBottomNavBar(
+    hasUnseenUpdateNotes: Boolean = false,
+    isMoreMenuExpanded: Boolean = false,
     onScanClick: () -> Unit,
     onCreateClick: () -> Unit,
     onMoreClick: () -> Unit
 ) {
+    val moreIconRotation by animateFloatAsState(
+        targetValue = if (isMoreMenuExpanded) 90f else 0f,
+        animationSpec = tween(durationMillis = 180),
+        label = "moreIconRotation"
+    )
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 0.dp,
@@ -3699,8 +3868,20 @@ private fun PosBottomNavBar(
                         Icon(
                             imageVector = Icons.Default.MoreVert,
                             contentDescription = stringResource(R.string.nav_more),
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.rotate(moreIconRotation)
                         )
+                        if (hasUnseenUpdateNotes) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 7.dp, end = 7.dp)
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF3B82F6))
+                                    .testTag("nav_more_unseen_dot")
+                            )
+                        }
                     }
                 }
             }

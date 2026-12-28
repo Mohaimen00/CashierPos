@@ -550,10 +550,11 @@ fun ItemDetailModal(
                                                         holdProgress.animateTo(
                                                             targetValue = 1f,
                                                             animationSpec = tween(
-                                                                durationMillis = 1500,
+                                                                durationMillis = 550,
                                                                 easing = LinearEasing
                                                             )
                                                         )
+                                                        ScanSoundPlayer.triggerHapticFeedback(durationMs = 35L, amplitude = 190)
                                                         ScanSoundPlayer.playSoftClick()
                                                         onOpenItemMaintenance(currentItem)
                                                     } catch (_: CancellationException) {

@@ -82,6 +82,8 @@ import com.example.util.ReleaseNoteSection
 @Composable
 fun AppUpdateModal(
     updateState: AppUpdateUiState,
+    isArabic: Boolean = false,
+    onSetArabic: (Boolean) -> Unit = {},
     onStartDownload: () -> Unit,
     onInstallNow: () -> Unit,
     onRetry: () -> Unit,
@@ -89,7 +91,6 @@ fun AppUpdateModal(
 ) {
     val context = LocalContext.current
     val release = updateState.release
-    var isArabic by remember { mutableStateOf(false) }
     val canDismiss = updateState.phase != AppUpdatePhase.DOWNLOADING
 
     val openGitHubPage: (String) -> Unit = { url ->
@@ -132,19 +133,22 @@ fun AppUpdateModal(
                     val headerIcon = when (updateState.phase) {
                         AppUpdatePhase.DOWNLOADING -> Icons.Default.Download
                         AppUpdatePhase.NEEDS_INSTALL_PERMISSION -> Icons.Default.Security
-                        AppUpdatePhase.READY_TO_INSTALL -> Icons.Default.CheckCircle
+                        AppUpdatePhase.READY_TO_INSTALL,
+                        AppUpdatePhase.UP_TO_DATE -> Icons.Default.CheckCircle
                         AppUpdatePhase.ERROR -> Icons.Default.ErrorOutline
                         else -> Icons.Default.SystemUpdate
                     }
                     val headerAccent = when (updateState.phase) {
                         AppUpdatePhase.ERROR -> MaterialTheme.colorScheme.error
-                        AppUpdatePhase.READY_TO_INSTALL -> Color(0xFF10B981)
+                        AppUpdatePhase.READY_TO_INSTALL,
+                        AppUpdatePhase.UP_TO_DATE -> Color(0xFF10B981)
                         else -> MaterialTheme.colorScheme.primary
                     }
                     val headerTitle = when (updateState.phase) {
                         AppUpdatePhase.DOWNLOADING -> if (isArabic) "جاري تحميل التحديث…" else "Downloading Update…"
                         AppUpdatePhase.NEEDS_INSTALL_PERMISSION -> if (isArabic) "السماح بتثبيت التطبيقات" else "Allow App Installs"
                         AppUpdatePhase.READY_TO_INSTALL -> if (isArabic) "التحديث جاهز للتثبيت" else "Update Ready"
+                        AppUpdatePhase.UP_TO_DATE -> if (isArabic) "أنت على أحدث إصدار" else "Up to Date"
                         AppUpdatePhase.ERROR -> if (isArabic) "تعذر إكمال التحديث" else "Update Error"
                         else -> if (isArabic) "تحديث متوفر" else "Update Available"
                     }
@@ -152,6 +156,7 @@ fun AppUpdateModal(
                         AppUpdatePhase.DOWNLOADING -> if (isArabic) "يرجى الانتظار حتى يكتمل التحميل" else "Please wait while the APK downloads"
                         AppUpdatePhase.NEEDS_INSTALL_PERMISSION -> if (isArabic) "إذن لمرة واحدة للتثبيت المباشر" else "One-time permission for direct updates"
                         AppUpdatePhase.READY_TO_INSTALL -> if (isArabic) "جاهز للفتح عبر مثبت أندرويد" else "Ready to open in Android installer"
+                        AppUpdatePhase.UP_TO_DATE -> if (isArabic) "ملاحظات هذا الإصدار" else "Release notes for this version"
                         AppUpdatePhase.ERROR -> if (isArabic) "تحقق من الاتصال ثم أعد المحاولة" else "Check connection and try again"
                         else -> if (isArabic) "ما الجديد في هذا الإصدار" else "What's new in this release"
                     }
@@ -208,7 +213,7 @@ fun AppUpdateModal(
                                 // Compact EN | عربي toggle pill matching AppGuideModal
                                 UpdateLanguageTogglePill(
                                     isArabic = isArabic,
-                                    onToggle = { isArabic = !isArabic },
+                                    onToggle = { onSetArabic(!isArabic) },
                                     modifier = Modifier.testTag("app_update_lang_toggle")
                                 )
 
@@ -242,20 +247,28 @@ fun AppUpdateModal(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = "v${BuildConfig.VERSION_NAME}  →  ${release.tagName}",
+                                            text = if (updateState.phase == AppUpdatePhase.UP_TO_DATE) {
+                                                release.tagName.ifBlank { "v${BuildConfig.VERSION_NAME}" }
+                                            } else {
+                                                "v${BuildConfig.VERSION_NAME}  →  ${release.tagName}"
+                                            },
                                             style = LocalTextStyle.current.copy(
                                                 fontFamily = JetBrainsMonoFontFamily,
                                                 fontSize = 13.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 textDirection = TextDirection.Ltr
                                             ),
-                                            color = MaterialTheme.colorScheme.primary
+                                            color = if (updateState.phase == AppUpdatePhase.UP_TO_DATE) {
+                                                Color(0xFF10B981)
+                                            } else {
+                                                MaterialTheme.colorScheme.primary
+                                            }
                                         )
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
-                                            if (release.apkSizeBytes > 0L) {
+                                            if (updateState.phase != AppUpdatePhase.UP_TO_DATE && release.apkSizeBytes > 0L) {
                                                 Surface(
                                                     shape = RoundedCornerShape(8.dp),
                                                     color = MaterialTheme.colorScheme.surfaceVariant
@@ -302,87 +315,21 @@ fun AppUpdateModal(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         when (updateState.phase) {
-                            AppUpdatePhase.AVAILABLE -> {
-                                val bilingual = remember(release?.releaseNotes) {
-                                    GitHubAppUpdater.splitBilingualReleaseNotes(release?.releaseNotes.orEmpty())
-                                }
-                                val showFallbackEnglishInArabicMode = isArabic && !bilingual.hasArabicSection && bilingual.english.isNotBlank()
-                                val activeNotes = when {
-                                    isArabic && bilingual.hasArabicSection -> bilingual.arabic
-                                    isArabic -> bilingual.english
-                                    else -> bilingual.english.ifBlank { bilingual.arabic }
-                                }
-                                val sections = remember(activeNotes) {
-                                    GitHubAppUpdater.parseReleaseNoteSections(activeNotes)
-                                }
+                            AppUpdatePhase.AVAILABLE,
+                            AppUpdatePhase.UP_TO_DATE -> {
+                                val isUpToDate = updateState.phase == AppUpdatePhase.UP_TO_DATE
+                                ReleaseNotesBody(
+                                    releaseNotes = release?.releaseNotes.orEmpty(),
+                                    isArabic = isArabic,
+                                    emptyFallbackText = when {
+                                        isUpToDate && isArabic -> "أنت تستخدم أحدث إصدار من Cashier POS (v${BuildConfig.VERSION_NAME})."
+                                        isUpToDate -> "You are on the latest version of Cashier POS (v${BuildConfig.VERSION_NAME})."
+                                        isArabic -> "يتوفر إصدار أحدث من Cashier POS على GitHub."
+                                        else -> "A newer version of Cashier POS is available on GitHub."
+                                    }
+                                )
 
-                                if (showFallbackEnglishInArabicMode) {
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Info,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Text(
-                                                text = "ملاحظات هذا الإصدار متوفرة بالإنجليزية فقط",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.onSecondaryContainer
-                                            )
-                                        }
-                                    }
-                                }
-
-                                if (sections.isNotEmpty()) {
-                                    val notesLayoutDir = if (isArabic && bilingual.hasArabicSection) {
-                                        LayoutDirection.Rtl
-                                    } else {
-                                        LayoutDirection.Ltr
-                                    }
-                                    CompositionLocalProvider(LocalLayoutDirection provides notesLayoutDir) {
-                                        Column(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                                        ) {
-                                            sections.forEach { section ->
-                                                ReleaseNoteSectionCard(
-                                                    section = section,
-                                                    isArabic = notesLayoutDir == LayoutDirection.Rtl
-                                                )
-                                            }
-                                        }
-                                    }
-                                } else {
-                                    Surface(
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text(
-                                            text = if (isArabic) {
-                                                "يتوفر إصدار أحدث من Cashier POS على GitHub."
-                                            } else {
-                                                "A newer version of Cashier POS is available on GitHub."
-                                            },
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(14.dp)
-                                        )
-                                    }
-                                }
-
-                                if (release?.apkDownloadUrl.isNullOrBlank()) {
+                                if (!isUpToDate && release?.apkDownloadUrl.isNullOrBlank()) {
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
                                         color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
@@ -593,6 +540,31 @@ fun AppUpdateModal(
                                     }
                                 }
 
+                                AppUpdatePhase.UP_TO_DATE -> {
+                                    OutlinedButton(
+                                        onClick = onRetry,
+                                        enabled = !updateState.isCheckingInDialog
+                                    ) {
+                                        Text(
+                                            when {
+                                                updateState.isCheckingInDialog && isArabic -> "جاري التحقق…"
+                                                updateState.isCheckingInDialog -> "Checking…"
+                                                isArabic -> "التحقق مجدداً"
+                                                else -> "Check Again"
+                                            }
+                                        )
+                                    }
+                                    Button(
+                                        onClick = onDismiss,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(
+                                            text = if (isArabic) "إغلاق" else "Close",
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+
                                 AppUpdatePhase.ERROR -> {
                                     OutlinedButton(onClick = onDismiss) {
                                         Text(if (isArabic) "إغلاق" else "Close")
@@ -619,6 +591,88 @@ fun AppUpdateModal(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ReleaseNotesBody(
+    releaseNotes: String,
+    isArabic: Boolean,
+    emptyFallbackText: String
+) {
+    val bilingual = remember(releaseNotes) {
+        GitHubAppUpdater.splitBilingualReleaseNotes(releaseNotes)
+    }
+    val showFallbackEnglishInArabicMode = isArabic && !bilingual.hasArabicSection && bilingual.english.isNotBlank()
+    val activeNotes = when {
+        isArabic && bilingual.hasArabicSection -> bilingual.arabic
+        isArabic -> bilingual.english
+        else -> bilingual.english.ifBlank { bilingual.arabic }
+    }
+    val sections = remember(activeNotes) {
+        GitHubAppUpdater.parseReleaseNoteSections(activeNotes)
+    }
+
+    if (showFallbackEnglishInArabicMode) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Info,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "ملاحظات هذا الإصدار متوفرة بالإنجليزية فقط",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+            }
+        }
+    }
+
+    if (sections.isNotEmpty()) {
+        val notesLayoutDir = if (isArabic && bilingual.hasArabicSection) {
+            LayoutDirection.Rtl
+        } else {
+            LayoutDirection.Ltr
+        }
+        CompositionLocalProvider(LocalLayoutDirection provides notesLayoutDir) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                sections.forEach { section ->
+                    ReleaseNoteSectionCard(
+                        section = section,
+                        isArabic = notesLayoutDir == LayoutDirection.Rtl
+                    )
+                }
+            }
+        }
+    } else {
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = emptyFallbackText,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(14.dp)
+            )
         }
     }
 }

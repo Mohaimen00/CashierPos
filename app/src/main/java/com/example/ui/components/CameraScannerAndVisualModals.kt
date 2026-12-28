@@ -174,6 +174,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -252,6 +253,7 @@ internal fun formatScheduleTime12h(minutesFromMidnight: Int): String {
 @Composable
 fun BarcodeScannerModal(
     isSecure: Boolean = false,
+    isQrMode: Boolean = false,
     onDismiss: () -> Unit,
     onBarcodeDetected: (String) -> Unit
 ) {
@@ -395,6 +397,9 @@ fun BarcodeScannerModal(
         val cameraViewportHeight = remember(screenHeightDp) {
             (screenHeightDp * 0.28f).coerceIn(176.dp, 236.dp)
         }
+        val qrViewportSize = remember(screenHeightDp) {
+            (screenHeightDp * 0.36f).coerceIn(220.dp, 300.dp)
+        }
         val maxCardHeight = (maxHeight - 4.dp).coerceAtLeast(200.dp)
 
         Surface(
@@ -427,7 +432,7 @@ fun BarcodeScannerModal(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Scan Barcode",
+                                text = if (isQrMode) "Scan QR Code" else "Scan Barcode",
                                 style = MaterialTheme.typography.titleLarge
                             )
                             Row(
@@ -480,9 +485,15 @@ fun BarcodeScannerModal(
                             width = if (isLockingOn || isCameraFrozen) 2.dp else 1.dp,
                             color = if (isLockingOn || isCameraFrozen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
                         ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(cameraViewportHeight)
+                        modifier = if (isQrMode) {
+                            Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .size(qrViewportSize)
+                        } else {
+                            Modifier
+                                .fillMaxWidth()
+                                .height(cameraViewportHeight)
+                        }
                     ) {
                             Box(
                                 modifier = Modifier
@@ -609,18 +620,42 @@ fun BarcodeScannerModal(
                                 }
 
                                 Canvas(modifier = Modifier.fillMaxSize()) {
-                                    val rectW = size.width * 0.78f
-                                    val rectH = size.height * 0.54f
-                                    val left = (size.width - rectW) / 2f
-                                    val top = (size.height - rectH) / 2f
+                                    val reticleColor = if (isLockingOn || isCameraFrozen) primaryColor else primaryColor.copy(alpha = 0.78f)
+                                    if (isQrMode) {
+                                        val side = minOf(size.width, size.height) * 0.72f
+                                        val left = (size.width - side) / 2f
+                                        val top = (size.height - side) / 2f
+                                        val right = left + side
+                                        val bottom = top + side
+                                        val cornerLen = side * 0.22f
+                                        val strokeW = if (isLockingOn || isCameraFrozen) 8f else 5f
 
-                                    drawRoundRect(
-                                        color = if (isLockingOn || isCameraFrozen) primaryColor else primaryColor.copy(alpha = 0.72f),
-                                        topLeft = Offset(left, top),
-                                        size = Size(rectW, rectH),
-                                        cornerRadius = CornerRadius(20f, 20f),
-                                        style = Stroke(width = if (isLockingOn || isCameraFrozen) 6f else 3f)
-                                    )
+                                        // Top-left bracket
+                                        drawLine(reticleColor, Offset(left, top), Offset(left + cornerLen, top), strokeW, StrokeCap.Round)
+                                        drawLine(reticleColor, Offset(left, top), Offset(left, top + cornerLen), strokeW, StrokeCap.Round)
+                                        // Top-right bracket
+                                        drawLine(reticleColor, Offset(right, top), Offset(right - cornerLen, top), strokeW, StrokeCap.Round)
+                                        drawLine(reticleColor, Offset(right, top), Offset(right, top + cornerLen), strokeW, StrokeCap.Round)
+                                        // Bottom-left bracket
+                                        drawLine(reticleColor, Offset(left, bottom), Offset(left + cornerLen, bottom), strokeW, StrokeCap.Round)
+                                        drawLine(reticleColor, Offset(left, bottom), Offset(left, bottom - cornerLen), strokeW, StrokeCap.Round)
+                                        // Bottom-right bracket
+                                        drawLine(reticleColor, Offset(right, bottom), Offset(right - cornerLen, bottom), strokeW, StrokeCap.Round)
+                                        drawLine(reticleColor, Offset(right, bottom), Offset(right, bottom - cornerLen), strokeW, StrokeCap.Round)
+                                    } else {
+                                        val rectW = size.width * 0.78f
+                                        val rectH = size.height * 0.54f
+                                        val left = (size.width - rectW) / 2f
+                                        val top = (size.height - rectH) / 2f
+
+                                        drawRoundRect(
+                                            color = if (isLockingOn || isCameraFrozen) primaryColor else primaryColor.copy(alpha = 0.72f),
+                                            topLeft = Offset(left, top),
+                                            size = Size(rectW, rectH),
+                                            cornerRadius = CornerRadius(20f, 20f),
+                                            style = Stroke(width = if (isLockingOn || isCameraFrozen) 6f else 3f)
+                                        )
+                                    }
                                 }
 
                                 // Subtle, minimal lock icon overlay when camera preview is frozen (no text banner)
@@ -747,14 +782,16 @@ fun BarcodeScannerModal(
                     ) {
                         OutlinedTextField(
                             value = manualBarcode,
-                            onValueChange = { manualBarcode = normalizeToWesternDigits(it) },
-                            label = { Text("Barcode Number") },
+                            onValueChange = {
+                                manualBarcode = if (isQrMode) it else normalizeToWesternDigits(it)
+                            },
+                            label = { Text(if (isQrMode) "QR / Room Code" else "Barcode Number") },
                             singleLine = true,
                             textStyle = LocalTextStyle.current.copy(
                                 textDirection = TextDirection.Ltr
                             ),
                             keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Number,
+                                keyboardType = if (isQrMode) KeyboardType.Text else KeyboardType.Number,
                                 imeAction = ImeAction.Done
                             ),
                             keyboardActions = KeyboardActions(

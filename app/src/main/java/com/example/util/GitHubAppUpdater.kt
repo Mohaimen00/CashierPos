@@ -44,7 +44,7 @@ data class GitHubReleaseInfo(
 )
 
 sealed class UpdateCheckResult {
-    data object UpToDate : UpdateCheckResult()
+    data class UpToDate(val release: GitHubReleaseInfo? = null) : UpdateCheckResult()
     data object NotModified : UpdateCheckResult()
     data class UpdateAvailable(val release: GitHubReleaseInfo) : UpdateCheckResult()
     data class Error(val message: String) : UpdateCheckResult()
@@ -70,7 +70,9 @@ data class AppUpdateUiState(
     val statusMessage: String? = null,
     val showDialog: Boolean = false,
     val startedFromIndicator: Boolean = false,
-    val pendingAutoInstall: Boolean = false
+    val pendingAutoInstall: Boolean = false,
+    val hasUnseenNotes: Boolean = false,
+    val isCheckingInDialog: Boolean = false
 )
 
 object GitHubAppUpdater {
@@ -81,7 +83,7 @@ object GitHubAppUpdater {
         "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"
     const val RELEASES_PAGE_URL =
         "https://github.com/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"
-    const val AUTO_CHECK_INTERVAL_MS = 12L * 60L * 60L * 1000L
+    const val AUTO_CHECK_INTERVAL_MS = 3L * 60L * 60L * 1000L
     const val UPDATES_CACHE_SUBDIR = "app_updates"
 
     private const val CONNECT_TIMEOUT_MS = 5_000
@@ -406,11 +408,11 @@ object GitHubAppUpdater {
                 in 200..299 -> {
                     val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                     val release = parseLatestReleaseJson(body)
-                        ?: return UpdateCheckResult.UpToDate to newEtag
+                        ?: return UpdateCheckResult.UpToDate(null) to newEtag
                     if (isNewerVersion(release.tagName, currentVersion)) {
                         UpdateCheckResult.UpdateAvailable(release) to newEtag
                     } else {
-                        UpdateCheckResult.UpToDate to newEtag
+                        UpdateCheckResult.UpToDate(release) to newEtag
                     }
                 }
                 else -> UpdateCheckResult.Error("Update check failed (HTTP $code).") to newEtag

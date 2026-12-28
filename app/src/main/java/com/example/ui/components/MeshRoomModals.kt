@@ -880,6 +880,7 @@ fun MeshRoomSetupModal(
     if (showQrScanner) {
         BarcodeScannerModal(
             isSecure = true,
+            isQrMode = true,
             onDismiss = { showQrScanner = false },
             onBarcodeDetected = handleQrScanned
         )

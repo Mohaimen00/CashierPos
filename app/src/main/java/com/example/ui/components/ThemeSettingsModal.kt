@@ -309,6 +309,8 @@ fun ThemeSettingsModal(
     onOpenExperimentalFeatures: () -> Unit = {},
     autoCheckUpdates: Boolean = true,
     appUpdateState: com.example.util.AppUpdateUiState = com.example.util.AppUpdateUiState(),
+    isGuideArabic: Boolean = false,
+    onSetGuideArabic: (Boolean) -> Unit = {},
     onSetAutoCheckUpdates: (Boolean) -> Unit = {},
     onCheckForUpdates: () -> Unit = {},
     onOpenAvailableUpdate: () -> Unit = {},
@@ -351,7 +353,6 @@ fun ThemeSettingsModal(
     }
     var showRecentlyDeletedPanel by remember { mutableStateOf(false) }
     var showGuidePanel by remember { mutableStateOf(false) }
-    var isGuideArabic by remember { mutableStateOf(false) }
 
     LaunchedEffect(showAdvancedSettings, showAnalyticsPanel) {
         if (showAdvancedSettings || showAnalyticsPanel) {
@@ -418,7 +419,6 @@ fun ThemeSettingsModal(
                 }
                 showGuidePanel -> {
                     showGuidePanel = false
-                    isGuideArabic = false
                 }
                 showAdvancedSettings -> showAdvancedSettings = false
                 else -> onDismiss()
@@ -550,7 +550,6 @@ fun ThemeSettingsModal(
                                 IconButton(
                                     onClick = {
                                         showGuidePanel = false
-                                        isGuideArabic = false
                                     },
                                     modifier = Modifier
                                         .size(32.dp)
@@ -613,7 +612,7 @@ fun ThemeSettingsModal(
                                             color = if (!isGuideArabic) MaterialTheme.colorScheme.primary else Color.Transparent,
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(8.dp))
-                                                .clickable { isGuideArabic = false }
+                                                .clickable { onSetGuideArabic(false) }
                                                 .testTag("guide_lang_en")
                                         ) {
                                             Text(
@@ -629,7 +628,7 @@ fun ThemeSettingsModal(
                                             color = if (isGuideArabic) MaterialTheme.colorScheme.primary else Color.Transparent,
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(8.dp))
-                                                .clickable { isGuideArabic = true }
+                                                .clickable { onSetGuideArabic(true) }
                                                 .testTag("guide_lang_ar")
                                         ) {
                                             Text(
@@ -1492,7 +1491,6 @@ fun ThemeSettingsModal(
                                         .fillMaxWidth()
                                         .height(settingCardHeight)
                                         .clickable {
-                                            isGuideArabic = false
                                             showGuidePanel = true
                                         }
                                         .padding(horizontal = 12.dp)
@@ -1577,10 +1575,16 @@ fun ThemeSettingsModal(
                             }
 
                             // App Updates Card (GitHub Releases: Mohaimen00/CashierPos)
+                            val hasUnseenUpdateNotes = appUpdateState.hasUnseenNotes
+                            val unseenDotBlue = Color(0xFF3B82F6)
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (hasUnseenUpdateNotes) unseenDotBlue.copy(alpha = 0.55f)
+                                    else MaterialTheme.colorScheme.outlineVariant
+                                ),
                                 tonalElevation = 2.dp,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -1590,15 +1594,7 @@ fun ThemeSettingsModal(
                                             .fillMaxWidth()
                                             .height(settingCardHeight)
                                             .clickable {
-                                                if (appUpdateState.release != null &&
-                                                    (appUpdateState.phase == com.example.util.AppUpdatePhase.AVAILABLE ||
-                                                        appUpdateState.phase == com.example.util.AppUpdatePhase.READY_TO_INSTALL ||
-                                                        appUpdateState.phase == com.example.util.AppUpdatePhase.NEEDS_INSTALL_PERMISSION)
-                                                ) {
-                                                    onOpenAvailableUpdate()
-                                                } else {
-                                                    onCheckForUpdates()
-                                                }
+                                                onCheckForUpdates()
                                             }
                                             .padding(horizontal = 12.dp)
                                             .testTag("settings_check_updates_row"),
@@ -1624,40 +1620,54 @@ fun ThemeSettingsModal(
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
+                                            if (hasUnseenUpdateNotes) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(8.dp)
+                                                        .clip(CircleShape)
+                                                        .background(unseenDotBlue)
+                                                        .testTag("settings_updates_unseen_dot")
+                                                )
+                                            }
                                         }
+                                        val isUpdateReady = appUpdateState.phase == com.example.util.AppUpdatePhase.AVAILABLE ||
+                                            appUpdateState.phase == com.example.util.AppUpdatePhase.READY_TO_INSTALL ||
+                                            appUpdateState.phase == com.example.util.AppUpdatePhase.NEEDS_INSTALL_PERMISSION
                                         val badgeLabel = when (appUpdateState.phase) {
                                             com.example.util.AppUpdatePhase.CHECKING -> "Checking…"
-                                            com.example.util.AppUpdatePhase.UP_TO_DATE -> "Up to date"
+                                            com.example.util.AppUpdatePhase.UP_TO_DATE ->
+                                                if (hasUnseenUpdateNotes) "What's New" else "Up to date"
                                             com.example.util.AppUpdatePhase.AVAILABLE,
                                             com.example.util.AppUpdatePhase.READY_TO_INSTALL,
                                             com.example.util.AppUpdatePhase.NEEDS_INSTALL_PERMISSION ->
                                                 "Update ${appUpdateState.release?.tagName.orEmpty()}"
                                             com.example.util.AppUpdatePhase.DOWNLOADING -> "Downloading…"
-                                            else -> "v${com.example.BuildConfig.VERSION_NAME}"
+                                            else -> if (hasUnseenUpdateNotes) "What's New" else "v${com.example.BuildConfig.VERSION_NAME}"
                                         }
-                                        val isUpdateReady = appUpdateState.phase == com.example.util.AppUpdatePhase.AVAILABLE ||
-                                            appUpdateState.phase == com.example.util.AppUpdatePhase.READY_TO_INSTALL ||
-                                            appUpdateState.phase == com.example.util.AppUpdatePhase.NEEDS_INSTALL_PERMISSION
                                         Surface(
                                             shape = RoundedCornerShape(6.dp),
-                                            color = if (isUpdateReady) {
-                                                MaterialTheme.colorScheme.primaryContainer
-                                            } else {
-                                                MaterialTheme.colorScheme.surfaceContainerHigh
+                                            color = when {
+                                                isUpdateReady -> MaterialTheme.colorScheme.primaryContainer
+                                                hasUnseenUpdateNotes -> unseenDotBlue.copy(alpha = 0.14f)
+                                                else -> MaterialTheme.colorScheme.surfaceContainerHigh
                                             },
                                             border = BorderStroke(
                                                 1.dp,
-                                                if (isUpdateReady) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                                                when {
+                                                    isUpdateReady -> MaterialTheme.colorScheme.primary
+                                                    hasUnseenUpdateNotes -> unseenDotBlue.copy(alpha = 0.55f)
+                                                    else -> MaterialTheme.colorScheme.outlineVariant
+                                                }
                                             )
                                         ) {
                                             Text(
                                                 text = badgeLabel,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = if (isUpdateReady) {
-                                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                color = when {
+                                                    isUpdateReady -> MaterialTheme.colorScheme.onPrimaryContainer
+                                                    hasUnseenUpdateNotes -> unseenDotBlue
+                                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
                                                 },
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
