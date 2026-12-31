@@ -11,7 +11,7 @@
   </a>
   <img src="https://img.shields.io/badge/Android-7.0%2B-23694B?style=for-the-badge&amp;labelColor=1A1A20&amp;logo=android&amp;logoColor=white" alt="Android 7.0+" />
   <img src="https://img.shields.io/badge/Data-100%25%20Offline-5B4199?style=for-the-badge&amp;labelColor=1A1A20" alt="100% Offline Data" />
-  <img src="https://img.shields.io/badge/Languages-EN%20%7C%20%D8%B9%D8%B1%D8%A8%D9%8A-993E28?style=for-the-badge&amp;labelColor=1A1A20" alt="Languages EN and Arabic" />
+  <img src="https://img.shields.io/badge/Languages-EN%20%7C%20AR-993E28?style=for-the-badge&amp;labelColor=1A1A20" alt="Languages EN and AR" />
   <a href="LICENSE">
     <img src="https://img.shields.io/github/license/Mohaimen00/CashierPos?style=for-the-badge&amp;labelColor=1A1A20&amp;color=925E12" alt="GPL-3.0 License" />
   </a>
@@ -39,13 +39,14 @@
 
 ---
 
-## What Makes It Fast &amp; Useful
+## What Makes It Fast & Useful
 
-| | |
-| :--- | :--- |
-| **⚡ Instant Scan &amp; Crisp Display**<br>Stabilized live camera scanning, barcode decoding from saved photos, a dedicated square QR scanner for room/store pairing, and high-contrast barcode rendering. Press and hold any barcode card to **boost screen brightness** for easier scanning (auto-restores after release), pull down on any preview to **Scan Lock** it safely, swipe between neighbors, or tap to copy. | **🔍 Smart AR/EN &amp; Visual Search**<br>Typo-tolerant Arabic &amp; English search with numeral normalization, custom synonym groups, quick search history chips, and on-device **photo similarity search**. |
-| **📡 Offline Beam &amp; Beam Tray**<br>Send unsaved codes or notes with **Quick Beam**, target specific registers, or queue multiple items into a **Beam Tray**. Use **Show Mode** for screen-to-scanner handoff, **Save New Only** on receive, and revisit received beam history. | **📊 Wireless Sync &amp; Shift Analytics**<br>Merge selected catalog fields wirelessly in one fast archive. Track daily &amp; weekly scan charts and top items inside your custom **shift hours**, with automatic stats sync on reconnect. |
-| **🧰 Built for Everyday Shifts**<br>Full **English &amp; Arabic (`EN | عربي`)** UI with auto-matching device language on first launch, bundled **Readex Pro** Arabic typography, RTL content layout with anchored one-handed navigation, and Western `0–9` numerals. Includes **9 curated accent themes** (plus true-black **OLED Black** and medium-tinted Dark/Light surfaces), crisp **Material You** adaptive/monochrome app icon, built-in **English &amp; Arabic guide** (follows app language automatically), **Smart Photo Loading**, **Recently Deleted** recovery, a **Duplicate Barcode** cleaner, and full Export/Import backups. | **🔄 Zero Lock-In &amp; In-App Updates**<br>Opens straight into **Solo Mode** with zero sign-in or activation lock. Includes optional in-app updates from GitHub Releases with one-tap download &amp; install, an unseen-notes indicator, and **bilingual (`EN | عربي`) release notes** that automatically follow the active app language (auto-checks can be toggled off in **Advanced Settings**). |
+- **Fast scanning and display:** Stabilized live camera scanning, barcode decoding from saved photos, a square QR scanner for pairing, and high-contrast rendering. Hold a barcode card to boost screen brightness, pull down to Scan Lock it, swipe between nearby items, or tap to copy.
+- **Smart bilingual and photo search:** Typo-tolerant Arabic and English search with numeral normalization, custom synonym groups, and history chips. Image search runs completely offline using an on-device neural model that also surfaces different colors and flavors, and matches photographed barcodes even with 1–3 misread digits.
+- **Offline beaming and Beam Tray:** Send unsaved codes or notes with Quick Beam, target specific registers, or queue items into a Beam Tray. Supports Show Mode for screen-to-scanner handoff, Save New Only on receive, and received beam history.
+- **Wireless sync and shift analytics:** Merge selected catalog fields wirelessly in one archive, and track daily/weekly scan counts and top items within your configured shift hours. Stats sync automatically when devices reconnect.
+- **Built for daily shifts:** Full English and Arabic UI (auto-matches device language on first launch) with Readex Pro Arabic typography, RTL content layout, Western `0–9` numerals, 9 themes (including true-black OLED Black), a bilingual in-app guide, Smart Photo Loading, Recently Deleted recovery, a duplicate barcode cleaner, and Export/Import backups.
+- **No lock-in and optional updates:** Opens straight into Solo Mode with no sign-in or accounts. In-app updates from GitHub Releases include bilingual release notes and can be toggled to manual-only in Advanced Settings.
 
 <p align="center">
   <img src="docs/assets/smart-search-beam.svg" alt="Smart Bilingual Search &amp; Cashier Speed Gestures" width="100%" />
