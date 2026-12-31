@@ -58,7 +58,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -97,7 +99,6 @@ import androidx.compose.material.icons.filled.ImageSearch
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NearMe
 import androidx.compose.material.icons.filled.PriorityHigh
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
@@ -184,7 +185,17 @@ import com.example.ui.components.BarcodeScannerModal
 import com.example.ui.components.BeamItemModal
 import com.example.ui.components.BeamUnifiedSyncModal
 import com.example.ui.components.CatalogListItemCard
+import com.example.ui.components.BarcodeScannerIcon
 import com.example.ui.components.CategoryIconOption
+import com.example.ui.components.ChaChingOverlayPill
+import com.example.ui.components.EasterEggEvent
+import com.example.ui.components.Error404OverlayPill
+import com.example.ui.components.MilestoneCelebrationCard
+import com.example.ui.components.NeonArcadeOverlay
+import com.example.ui.components.NightShiftGreetingPill
+import com.example.ui.components.SpinningFootballCrestOverlay
+import com.example.ui.components.milestoneInfoFor
+import com.example.ui.i18n.formatThemePresetLabel
 import com.example.ui.components.CategoryManagerModal
 import com.example.ui.components.ConfirmDeleteDuplicatesDialog
 import com.example.ui.components.ConfirmDeleteSelectedDialog
@@ -202,6 +213,13 @@ import com.example.ui.components.AppUpdateModal
 import com.example.ui.components.ExperimentalFeaturesModal
 import com.example.ui.components.MeshRoomSetupModal
 import com.example.ui.components.VisualImageSearchModal
+import com.example.ui.i18n.AppStrings
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.i18n.LocalIsArabic
+import com.example.ui.i18n.RtlContentBlock
+import com.example.ui.i18n.formatItemsCount
+import com.example.ui.i18n.formatProgressOf
+import com.example.ui.i18n.isolateLtr
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.util.NearbyPermissionsHelper
 import com.example.util.ScanSoundPlayer
@@ -225,9 +243,51 @@ fun PosMainScreen(
     val isAnalyticsOpen by viewModel.isAnalyticsOpen.collectAsStateWithLifecycle()
     val autoCheckUpdates by viewModel.autoCheckUpdates.collectAsStateWithLifecycle()
     val appUpdateState by viewModel.appUpdateState.collectAsStateWithLifecycle()
-    val isDocsArabic by viewModel.isDocsArabic.collectAsStateWithLifecycle()
-    val effectiveTopLeftBadgeState = remember(uiState.maintenanceSyncBadgeState, appUpdateState) {
-        resolveTopLeftBadgeState(uiState.maintenanceSyncBadgeState, appUpdateState)
+    val appLanguage by viewModel.appLanguage.collectAsStateWithLifecycle()
+    val easterEggTrigger by viewModel.easterEggEvent.collectAsStateWithLifecycle()
+    val unlockedSecretThemes by viewModel.unlockedSecretThemes.collectAsStateWithLifecycle()
+    val pendingMilestone by viewModel.pendingMilestone.collectAsStateWithLifecycle()
+    var showNightShiftGreeting by remember { mutableStateOf(false) }
+    var activeMilestonePopup by remember { mutableStateOf<Int?>(null) }
+    var lastClubWasRealMadrid by remember { mutableStateOf(true) }
+    var lastClubUnlockedTheme by remember { mutableStateOf<com.example.ui.theme.AppThemePreset?>(null) }
+    var lastChaChingUnlockedTheme by remember { mutableStateOf<com.example.ui.theme.AppThemePreset?>(null) }
+    var lastNeonUnlockedTheme by remember { mutableStateOf<com.example.ui.theme.AppThemePreset?>(null) }
+    LaunchedEffect(easterEggTrigger) {
+        val trigger = easterEggTrigger ?: return@LaunchedEffect
+        when (trigger.event) {
+            EasterEggEvent.REAL_MADRID -> {
+                lastClubWasRealMadrid = true
+                lastClubUnlockedTheme = trigger.unlockedTheme
+            }
+            EasterEggEvent.BARCELONA -> {
+                lastClubWasRealMadrid = false
+                lastClubUnlockedTheme = trigger.unlockedTheme
+            }
+            EasterEggEvent.CHA_CHING -> {
+                lastChaChingUnlockedTheme = trigger.unlockedTheme
+            }
+            EasterEggEvent.NEON_ARCADE -> {
+                lastNeonUnlockedTheme = trigger.unlockedTheme
+            }
+            EasterEggEvent.ERROR_404 -> Unit
+        }
+    }
+    LaunchedEffect(Unit) {
+        if (viewModel.checkNightShiftGreetingEligible()) {
+            showNightShiftGreeting = true
+        }
+    }
+    LaunchedEffect(activeMilestonePopup) {
+        if (activeMilestonePopup != null) {
+            delay(4000L)
+            activeMilestonePopup = null
+        }
+    }
+    val strings = LocalAppStrings.current
+    val isArabic = LocalIsArabic.current
+    val effectiveTopLeftBadgeState = remember(uiState.maintenanceSyncBadgeState, appUpdateState, strings, isArabic) {
+        resolveTopLeftBadgeState(uiState.maintenanceSyncBadgeState, appUpdateState, strings, isArabic)
     }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -456,6 +516,14 @@ fun PosMainScreen(
                     onUnlockHiddenBarcode = viewModel::openHiddenBarcodeModal,
                     onReopenActiveSync = viewModel::openUnifiedSyncModal,
                     onTapUpdateIndicator = { viewModel.onUpdateIndicatorTapped(context) },
+                    hasMilestoneBadge = pendingMilestone != null,
+                    onTapMilestoneBadge = {
+                        val ms = pendingMilestone
+                        if (ms != null) {
+                            activeMilestonePopup = ms
+                            viewModel.acknowledgeMilestone()
+                        }
+                    },
                     onBadgeTapWhileActive = { badgeState ->
                         activeBadgeTooltip = if (activeBadgeTooltip?.phase == badgeState.phase &&
                             activeBadgeTooltip?.statusMessage == badgeState.statusMessage
@@ -600,53 +668,55 @@ fun PosMainScreen(
                                         .fillMaxWidth()
                                         .testTag("category_search_shortcut_${shortcut.category.name}")
                                 ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
+                                    RtlContentBlock(isArabic = isArabic) {
                                         Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 14.dp, vertical = 12.dp),
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                            modifier = Modifier.weight(1f)
+                                            horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(36.dp)
-                                                    .clip(RoundedCornerShape(10.dp))
-                                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
-                                                contentAlignment = Alignment.Center
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                modifier = Modifier.weight(1f)
                                             ) {
-                                                Icon(
-                                                    imageVector = CategoryIconOption.iconForKey(shortcut.category.iconKey),
-                                                    contentDescription = shortcut.category.name,
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(20.dp)
-                                                )
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(36.dp)
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = CategoryIconOption.iconForKey(shortcut.category.iconKey),
+                                                        contentDescription = shortcut.category.name,
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size(20.dp)
+                                                    )
+                                                }
+                                                Column {
+                                                    Text(
+                                                        text = "${strings.categoryPrefix} ${shortcut.category.name}",
+                                                        style = MaterialTheme.typography.titleMedium,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                        maxLines = 1
+                                                    )
+                                                    Text(
+                                                        text = "${formatItemsCount(isArabic, shortcut.itemCount)} • ${strings.tapToBrowseCategory}",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                                    )
+                                                }
                                             }
-                                            Column {
-                                                Text(
-                                                    text = "Category: ${shortcut.category.name}",
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                    maxLines = 1
-                                                )
-                                                Text(
-                                                    text = "${shortcut.itemCount} item(s) • Tap to browse category",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
-                                                )
-                                            }
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                                contentDescription = strings.category,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(22.dp)
+                                            )
                                         }
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                            contentDescription = "Open category",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(22.dp)
-                                        )
                                     }
                                 }
                             }
@@ -723,9 +793,9 @@ fun PosMainScreen(
                                 ) {
                                     Text(
                                         text = if (inCategoryResults.isEmpty()) {
-                                            "No matches in \"${uiState.selectedCategory}\" • Other categories (${uiState.otherCategorySearchMatchesCount})"
+                                            "${strings.noMatchesInCategory} \"${uiState.selectedCategory}\" • ${strings.otherCategories} (${isolateLtr(uiState.otherCategorySearchMatchesCount.toString())})"
                                         } else {
-                                            "Other categories (${uiState.otherCategorySearchMatchesCount})"
+                                            "${strings.otherCategories} (${isolateLtr(uiState.otherCategorySearchMatchesCount.toString())})"
                                         },
                                         style = MaterialTheme.typography.labelMedium.copy(
                                             textDirection = TextDirection.ContentOrRtl
@@ -747,7 +817,7 @@ fun PosMainScreen(
                                         modifier = Modifier.testTag("other_categories_show_all_btn")
                                     ) {
                                         Text(
-                                            text = "All",
+                                            text = strings.allCategory,
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.primary,
@@ -816,40 +886,38 @@ fun PosMainScreen(
                                 key = "catalog_load_more_footer",
                                 contentType = "load_more_footer"
                             ) {
-                                OutlinedButton(
-                                    onClick = {
-                                        ScanSoundPlayer.playSoftClick()
-                                        viewModel.loadMoreCatalogItems()
-                                    },
-                                    shape = RoundedCornerShape(14.dp),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                    colors = ButtonDefaults.outlinedButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        contentColor = MaterialTheme.colorScheme.primary
-                                    ),
-                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 4.dp, bottom = 8.dp)
-                                        .testTag("catalog_load_more_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.ExpandMore,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "Load More (+50)",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "(${uiState.results.size} of ${uiState.totalMatchingResultsCount})",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                RtlContentBlock(isArabic = isArabic) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            ScanSoundPlayer.playSoftClick()
+                                            viewModel.loadMoreCatalogItems()
+                                        },
+                                        shape = RoundedCornerShape(14.dp),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            contentColor = MaterialTheme.colorScheme.primary
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 4.dp, bottom = 8.dp)
+                                            .testTag("catalog_load_more_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.ExpandMore,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = strings.loadMoreLabel,
+                                            style = MaterialTheme.typography.labelLarge.copy(
+                                                textDirection = if (isArabic) TextDirection.Rtl else TextDirection.Ltr
+                                            ),
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1152,6 +1220,8 @@ fun PosMainScreen(
                     selectedAnalyticsDate = uiState.selectedAnalyticsDate,
                     analyticsDailySummary = uiState.analyticsDailySummary,
                     onSelectPreset = viewModel::setThemePreset,
+                    unlockedSecretThemes = unlockedSecretThemes,
+                    onUnlockRandomTheme = viewModel::unlockRandomTheme,
                     onSetLightMode = viewModel::setLightMode,
                     onSetTypoMaxChars = viewModel::setTypoMaxChars,
                     showCategorySearchShortcuts = uiState.showCategorySearchShortcuts,
@@ -1184,8 +1254,8 @@ fun PosMainScreen(
                     onOpenExperimentalFeatures = viewModel::openExperimentalFeatures,
                     autoCheckUpdates = autoCheckUpdates,
                     appUpdateState = appUpdateState,
-                    isGuideArabic = isDocsArabic,
-                    onSetGuideArabic = viewModel::setDocsArabic,
+                    appLanguage = appLanguage,
+                    onSetAppLanguage = viewModel::setAppLanguage,
                     onSetAutoCheckUpdates = viewModel::setAutoCheckUpdatesEnabled,
                     onCheckForUpdates = viewModel::openUpdateNotesOrCheck,
                     onQuickCheckForUpdates = viewModel::quickCheckForUpdatesInPlace,
@@ -1196,6 +1266,8 @@ fun PosMainScreen(
                     onSelectAnalyticsDate = viewModel::selectAnalyticsDate,
                     onTriggerPeerSync = viewModel::triggerManualStatsSync,
                     onFetchTopItemsForRange = viewModel::getTopItemsForDateRange,
+                    pendingMilestone = pendingMilestone,
+                    onDismissMilestone = viewModel::acknowledgeMilestone,
                     onExportBackup = {
                         exportBackupLauncher.launch("barcodes_backup.json")
                     },
@@ -1366,7 +1438,7 @@ fun PosMainScreen(
                         viewModel.startUnifiedSyncToPeers(targetEndpointId, fieldSelection)
                     },
                     onOpenMeshStatus = {
-                        requestEnableBluetoothAndMesh(true)
+                        requestEnableBluetoothAndMesh(uiState.isMeshEnabled)
                     },
                     onMinimize = viewModel::minimizeUnifiedSyncModal,
                     onDismiss = {
@@ -1389,7 +1461,9 @@ fun PosMainScreen(
                     onSelectDate = viewModel::selectAnalyticsDate,
                     onTriggerPeerSync = viewModel::triggerManualStatsSync,
                     onDismiss = viewModel::closeModal,
-                    onFetchTopItemsForRange = viewModel::getTopItemsForDateRange
+                    onFetchTopItemsForRange = viewModel::getTopItemsForDateRange,
+                    pendingMilestone = pendingMilestone,
+                    onDismissMilestone = viewModel::acknowledgeMilestone
                 )
             }
 
@@ -1467,11 +1541,105 @@ fun PosMainScreen(
         // Render all Activity-window modal overlays (Settings, Extra Settings, Scanner, Pickers, etc.)
         InWindowOverlayHostRenderer(host = inWindowOverlayHost)
 
+        // Lightweight non-blocking easter egg overlays
+        val milestonePopupThreshold = activeMilestonePopup
+        AnimatedVisibility(
+            visible = milestonePopupThreshold != null,
+            enter = fadeIn(tween(220)) + slideInVertically(initialOffsetY = { -it / 2 }),
+            exit = fadeOut(tween(180)) + slideOutVertically(targetOffsetY = { -it / 2 }),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 66.dp, start = 14.dp, end = 14.dp)
+        ) {
+            val info = milestonePopupThreshold?.let { milestoneInfoFor(it) }
+            if (info != null) {
+                MilestoneCelebrationCard(
+                    milestone = info,
+                    isArabic = isArabic,
+                    onDismiss = { activeMilestonePopup = null }
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = showNightShiftGreeting && milestonePopupThreshold == null,
+            enter = fadeIn(tween(260)) + slideInVertically(initialOffsetY = { -it / 2 }),
+            exit = fadeOut(tween(220)) + slideOutVertically(targetOffsetY = { -it / 2 }),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 66.dp, start = 16.dp, end = 16.dp)
+        ) {
+            NightShiftGreetingPill(
+                isArabic = isArabic,
+                onDismiss = { showNightShiftGreeting = false }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = easterEggTrigger?.event == EasterEggEvent.CHA_CHING,
+            enter = fadeIn(tween(180)) + slideInVertically(initialOffsetY = { it / 2 }),
+            exit = fadeOut(tween(180)) + slideOutVertically(targetOffsetY = { it / 2 }),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 86.dp, start = 16.dp, end = 16.dp)
+        ) {
+            ChaChingOverlayPill(
+                isArabic = isArabic,
+                unlockedThemeName = lastChaChingUnlockedTheme?.let { formatThemePresetLabel(isArabic, it) },
+                onDismiss = viewModel::consumeEasterEggEvent
+            )
+        }
+
+        AnimatedVisibility(
+            visible = easterEggTrigger?.event == EasterEggEvent.ERROR_404,
+            enter = fadeIn(tween(180)) + slideInVertically(initialOffsetY = { it / 2 }),
+            exit = fadeOut(tween(180)) + slideOutVertically(targetOffsetY = { it / 2 }),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 86.dp, start = 16.dp, end = 16.dp)
+        ) {
+            Error404OverlayPill(
+                isArabic = isArabic,
+                onDismiss = viewModel::consumeEasterEggEvent
+            )
+        }
+
+        AnimatedVisibility(
+            visible = easterEggTrigger?.event == EasterEggEvent.REAL_MADRID ||
+                easterEggTrigger?.event == EasterEggEvent.BARCELONA,
+            enter = fadeIn(tween(200)),
+            exit = fadeOut(tween(220)),
+            modifier = Modifier.align(Alignment.Center)
+        ) {
+            SpinningFootballCrestOverlay(
+                isRealMadrid = lastClubWasRealMadrid,
+                isArabic = isArabic,
+                unlockedThemeName = lastClubUnlockedTheme?.let { formatThemePresetLabel(isArabic, it) },
+                onDismiss = viewModel::consumeEasterEggEvent
+            )
+        }
+
+        AnimatedVisibility(
+            visible = easterEggTrigger?.event == EasterEggEvent.NEON_ARCADE,
+            enter = fadeIn(tween(200)),
+            exit = fadeOut(tween(240)),
+            modifier = Modifier.align(Alignment.Center)
+        ) {
+            NeonArcadeOverlay(
+                isArabic = isArabic,
+                unlockedThemeName = lastNeonUnlockedTheme?.let { formatThemePresetLabel(isArabic, it) },
+                onDismiss = viewModel::consumeEasterEggEvent
+            )
+        }
+
         if (appUpdateState.showDialog) {
             AppUpdateModal(
                 updateState = appUpdateState,
-                isArabic = isDocsArabic,
-                onSetArabic = viewModel::setDocsArabic,
+                isArabic = isArabic,
                 onStartDownload = { viewModel.startDownloadUpdate(fromIndicator = false) },
                 onInstallNow = { viewModel.installDownloadedUpdate(context) },
                 onRetry = {
@@ -1587,13 +1755,15 @@ private fun UpwardExpandingMoreMenu(
                             bottomEnd = 10.dp
                         ),
                         color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        tonalElevation = 8.dp,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.20f)),
+                        tonalElevation = 0.dp,
                         shadowElevation = 10.dp,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 4.dp)
                     ) {
+                        val menuStrings = LocalAppStrings.current
+                        val menuIsArabic = LocalIsArabic.current
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1601,49 +1771,51 @@ private fun UpwardExpandingMoreMenu(
                                 .padding(vertical = 6.dp)
                         ) {
                             val sortOptions = listOf(
-                                Triple(SortOrder.MOST_USED, "Most Used", Icons.AutoMirrored.Filled.TrendingUp),
-                                Triple(SortOrder.NEWEST, "Newest", Icons.Default.SortByAlpha),
-                                Triple(SortOrder.OLDEST, "Oldest", Icons.Default.History),
-                                Triple(SortOrder.NAME_ASC, "Name", Icons.Default.SortByAlpha)
+                                Triple(SortOrder.MOST_USED, menuStrings.sortMostUsed, Icons.AutoMirrored.Filled.TrendingUp),
+                                Triple(SortOrder.NEWEST, menuStrings.sortNewest, Icons.Default.SortByAlpha),
+                                Triple(SortOrder.OLDEST, menuStrings.sortOldest, Icons.Default.History),
+                                Triple(SortOrder.NAME_ASC, menuStrings.sortName, Icons.Default.SortByAlpha)
                             )
                             sortOptions.forEach { (order, label, icon) ->
                                 val isCurrent = currentSortOrder == order
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .wrapContentHeight()
-                                        .clickable { onSortOrderChange(order) }
-                                        .padding(horizontal = 16.dp, vertical = 11.dp)
-                                        .testTag("menu_sort_option_${order.name}"),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
+                                RtlContentBlock(isArabic = menuIsArabic) {
                                     Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .wrapContentHeight()
+                                            .clickable { onSortOrderChange(order) }
+                                            .padding(horizontal = 16.dp, vertical = 11.dp)
+                                            .testTag("menu_sort_option_${order.name}"),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Icon(
-                                            imageVector = icon,
-                                            contentDescription = null,
-                                            tint = if (isCurrent) MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Text(
-                                            text = label,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (isCurrent) MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
-                                    if (isCurrent) {
-                                        Icon(
-                                            imageVector = Icons.Default.Check,
-                                            contentDescription = "Current sort",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = icon,
+                                                contentDescription = null,
+                                                tint = if (isCurrent) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (isCurrent) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                        if (isCurrent) {
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = menuStrings.selected,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1655,13 +1827,15 @@ private fun UpwardExpandingMoreMenu(
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    tonalElevation = 8.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.20f)),
+                    tonalElevation = 0.dp,
                     shadowElevation = 10.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .wrapContentHeight()
                 ) {
+                    val staticMenuStrings = LocalAppStrings.current
+                    val staticMenuIsArabic = LocalIsArabic.current
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1669,48 +1843,50 @@ private fun UpwardExpandingMoreMenu(
                             .padding(vertical = 6.dp)
                     ) {
                         // Single Sort Button showing current sort method (expands upward above this static menu)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .wrapContentHeight()
-                                .clickable { sortSectionExpanded = !sortSectionExpanded }
-                                .padding(horizontal = 16.dp, vertical = 12.dp)
-                                .testTag("menu_sort_expand_button"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
+                        RtlContentBlock(isArabic = staticMenuIsArabic) {
                             Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .wrapContentHeight()
+                                    .clickable { sortSectionExpanded = !sortSectionExpanded }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                                    .testTag("menu_sort_expand_button"),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.SortByAlpha,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Text(
+                                        text = "${staticMenuStrings.sortPrefix} ${sortOrderShortLabel(currentSortOrder)}",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
                                 Icon(
-                                    imageVector = Icons.Default.SortByAlpha,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Text(
-                                    text = "Sort: ${sortOrderShortLabel(currentSortOrder)}",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    imageVector = Icons.Default.ExpandMore,
+                                    contentDescription = staticMenuStrings.toggleSortOptionsDesc,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .rotate(chevronRotation)
                                 )
                             }
-                            Icon(
-                                imageVector = Icons.Default.ExpandMore,
-                                contentDescription = "Toggle sort options",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .rotate(chevronRotation)
-                            )
                         }
 
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
 
                         // Manage Categories
                         MoreMenuRowItem(
-                            label = "Manage Categories",
+                            label = staticMenuStrings.manageCategories,
                             icon = Icons.Default.Category,
                             onClick = onOpenCategories,
                             testTag = "menu_manage_categories"
@@ -1718,7 +1894,7 @@ private fun UpwardExpandingMoreMenu(
 
                         // Delete Duplicate Barcodes (moved to 3-dots menu)
                         MoreMenuRowItem(
-                            label = "Delete Duplicate Barcodes",
+                            label = staticMenuStrings.deleteDuplicateBarcodes,
                             icon = Icons.Default.DeleteSweep,
                             onClick = onRequestDeleteDuplicates,
                             testTag = "delete_duplicate_barcodes_button"
@@ -1728,7 +1904,7 @@ private fun UpwardExpandingMoreMenu(
 
                         // Settings
                         MoreMenuRowItem(
-                            label = stringResource(R.string.menu_settings),
+                            label = staticMenuStrings.settings,
                             icon = Icons.Default.Settings,
                             onClick = onOpenSettings,
                             testTag = "menu_theme_settings",
@@ -1749,36 +1925,38 @@ private fun MoreMenuRowItem(
     testTag: String,
     showUnseenDot: Boolean = false
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .wrapContentHeight()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-            .testTag(testTag),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(20.dp)
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f)
-        )
-        if (showUnseenDot) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF3B82F6))
-                    .testTag("${testTag}_unseen_dot")
+    RtlContentBlock {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .wrapContentHeight()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .testTag(testTag),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp)
             )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            if (showUnseenDot) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF3B82F6))
+                        .testTag("${testTag}_unseen_dot")
+                )
+            }
         }
     }
 }
@@ -1808,6 +1986,8 @@ private fun PosTopBarWithCategoriesAndSearch(
     onUnlockHiddenBarcode: () -> Unit = {},
     onReopenActiveSync: () -> Unit = {},
     onTapUpdateIndicator: () -> Unit = {},
+    hasMilestoneBadge: Boolean = false,
+    onTapMilestoneBadge: () -> Unit = {},
     onBadgeTapWhileActive: (MaintenanceSyncBadgeState) -> Unit = {},
     isMeshEnabled: Boolean = false,
     connectedPeersCount: Int = 0,
@@ -1878,6 +2058,8 @@ private fun PosTopBarWithCategoriesAndSearch(
                     onUnlockHiddenBarcode = onUnlockHiddenBarcode,
                     onReopenActiveSync = onReopenActiveSync,
                     onTapUpdateIndicator = onTapUpdateIndicator,
+                    hasMilestoneBadge = hasMilestoneBadge,
+                    onTapMilestoneBadge = onTapMilestoneBadge,
                     onBadgeTapWhileActive = onBadgeTapWhileActive
                 )
 
@@ -1935,54 +2117,68 @@ private fun PosTopBarWithCategoriesAndSearch(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.ImageSearch,
-                                            contentDescription = stringResource(R.string.image_search_desc),
+                                            contentDescription = LocalAppStrings.current.imageSearch,
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
 
-                                    BasicTextField(
-                                        value = searchQuery,
-                                        onValueChange = { onQueryChange(normalizeToWesternDigits(it)) },
-                                        singleLine = true,
-                                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                        textStyle = LocalTextStyle.current.copy(
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            textDirection = TextDirection.ContentOrRtl
-                                        ),
-                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                        keyboardActions = KeyboardActions(
-                                            onSearch = {
-                                                onSubmitSearch()
-                                                focusManager.clearFocus(force = true)
-                                                keyboardController?.hide()
-                                            }
-                                        ),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .padding(horizontal = 4.dp)
-                                            .focusRequester(searchFocusRequester)
-                                            .testTag("fuzzy_search_input"),
-                                        decorationBox = { innerTextField ->
-                                            Box(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                contentAlignment = Alignment.CenterStart
-                                            ) {
-                                                if (searchQuery.isEmpty()) {
-                                                    Text(
-                                                        text = "Search...",
-                                                        style = LocalTextStyle.current.copy(
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                                                            textDirection = TextDirection.ContentOrRtl
-                                                        ),
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
+                                    val searchIsArabic = LocalIsArabic.current
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        RtlContentBlock(isArabic = searchIsArabic) {
+                                            BasicTextField(
+                                                value = searchQuery,
+                                                onValueChange = { onQueryChange(normalizeToWesternDigits(it)) },
+                                                singleLine = true,
+                                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                                textStyle = LocalTextStyle.current.copy(
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    textDirection = if (searchIsArabic) {
+                                                        TextDirection.ContentOrRtl
+                                                    } else {
+                                                        TextDirection.ContentOrLtr
+                                                    }
+                                                ),
+                                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                                keyboardActions = KeyboardActions(
+                                                    onSearch = {
+                                                        onSubmitSearch()
+                                                        focusManager.clearFocus(force = true)
+                                                        keyboardController?.hide()
+                                                    }
+                                                ),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 4.dp)
+                                                    .focusRequester(searchFocusRequester)
+                                                    .testTag("fuzzy_search_input"),
+                                                decorationBox = { innerTextField ->
+                                                    Box(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        contentAlignment = Alignment.CenterStart
+                                                    ) {
+                                                        if (searchQuery.isEmpty()) {
+                                                            Text(
+                                                                text = LocalAppStrings.current.searchShortHint,
+                                                                style = LocalTextStyle.current.copy(
+                                                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                                                    textDirection = if (searchIsArabic) {
+                                                                        TextDirection.Rtl
+                                                                    } else {
+                                                                        TextDirection.Ltr
+                                                                    }
+                                                                ),
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                                modifier = Modifier.fillMaxWidth()
+                                                            )
+                                                        }
+                                                        innerTextField()
+                                                    }
                                                 }
-                                                innerTextField()
-                                            }
+                                            )
                                         }
-                                    )
+                                    }
 
                                     IconButton(
                                         onClick = {
@@ -2000,7 +2196,7 @@ private fun PosTopBarWithCategoriesAndSearch(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Close,
-                                            contentDescription = stringResource(R.string.clear_search_desc),
+                                            contentDescription = LocalAppStrings.current.clearSearchDesc,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
@@ -2235,7 +2431,7 @@ private fun PosTopBarWithCategoriesAndSearch(
                             )
                         }
                         Text(
-                            text = "Image Search",
+                            text = LocalAppStrings.current.imageSearch,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -2351,7 +2547,9 @@ private fun PixelArtSpinningGreenApple(modifier: Modifier = Modifier) {
 
 private fun resolveTopLeftBadgeState(
     syncBadge: MaintenanceSyncBadgeState,
-    updateState: AppUpdateUiState
+    updateState: AppUpdateUiState,
+    strings: AppStrings,
+    isArabic: Boolean
 ): MaintenanceSyncBadgeState {
     if (syncBadge.phase != MaintenanceSyncBadgePhase.IDLE) return syncBadge
     val release = updateState.release
@@ -2361,12 +2559,14 @@ private fun resolveTopLeftBadgeState(
             val total = updateState.totalBytes.coerceAtLeast(0L)
             val hasTotal = total > 0L
             val fraction = if (hasTotal) (done.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
-            val tagLabel = release?.tagName?.let { " $it" }.orEmpty()
+            val tagLabel = release?.tagName?.let { " ${if (isArabic) isolateLtr(it) else it}" }.orEmpty()
             val message = if (hasTotal) {
                 val pct = (fraction * 100).toInt()
-                "Downloading$tagLabel… ${NearbyMeshManager.formatTransferBytes(done)} / ${NearbyMeshManager.formatTransferBytes(total)} ($pct%)"
+                val sizes = "${NearbyMeshManager.formatTransferBytes(done)} / ${NearbyMeshManager.formatTransferBytes(total)} ($pct%)"
+                "${strings.updateDownloadingPrefix}$tagLabel… ${if (isArabic) isolateLtr(sizes) else sizes}"
             } else {
-                "Downloading$tagLabel… ${NearbyMeshManager.formatTransferBytes(done)}"
+                val sizeStr = NearbyMeshManager.formatTransferBytes(done)
+                "${strings.updateDownloadingPrefix}$tagLabel… ${if (isArabic) isolateLtr(sizeStr) else sizeStr}"
             }
             MaintenanceSyncBadgeState(
                 phase = MaintenanceSyncBadgePhase.APP_UPDATE_DOWNLOADING,
@@ -2381,7 +2581,7 @@ private fun resolveTopLeftBadgeState(
                 MaintenanceSyncBadgeState(
                     phase = MaintenanceSyncBadgePhase.ERROR,
                     sessionId = System.nanoTime(),
-                    statusMessage = updateState.statusMessage ?: "Update download failed"
+                    statusMessage = updateState.statusMessage ?: strings.updateFailed
                 )
             } else {
                 syncBadge
@@ -2390,9 +2590,10 @@ private fun resolveTopLeftBadgeState(
         AppUpdatePhase.READY_TO_INSTALL,
         AppUpdatePhase.NEEDS_INSTALL_PERMISSION -> {
             if (release != null) {
+                val tag = if (isArabic) isolateLtr(release.tagName) else release.tagName
                 MaintenanceSyncBadgeState(
                     phase = MaintenanceSyncBadgePhase.APP_UPDATE_READY_TO_INSTALL,
-                    statusMessage = "Update ${release.tagName} ready — tap to install"
+                    statusMessage = if (isArabic) "التحديث $tag ${strings.updateReadyTapToInstall}" else "Update $tag ${strings.updateReadyTapToInstall}"
                 )
             } else {
                 syncBadge
@@ -2400,9 +2601,10 @@ private fun resolveTopLeftBadgeState(
         }
         AppUpdatePhase.AVAILABLE -> {
             if (release != null) {
+                val tag = if (isArabic) isolateLtr(release.tagName) else release.tagName
                 MaintenanceSyncBadgeState(
                     phase = MaintenanceSyncBadgePhase.APP_UPDATE_AVAILABLE,
-                    statusMessage = "Update ${release.tagName} available — tap to download"
+                    statusMessage = if (isArabic) "التحديث $tag ${strings.updateAvailableTapToDownload}" else "Update $tag ${strings.updateAvailableTapToDownload}"
                 )
             } else {
                 syncBadge
@@ -2419,6 +2621,8 @@ private fun TotalItemsSavedBadge(
     onUnlockHiddenBarcode: () -> Unit = {},
     onReopenActiveSync: () -> Unit = {},
     onTapUpdateIndicator: () -> Unit = {},
+    hasMilestoneBadge: Boolean = false,
+    onTapMilestoneBadge: () -> Unit = {},
     onBadgeTapWhileActive: (MaintenanceSyncBadgeState) -> Unit = {}
 ) {
     var swipeDownCount by remember { mutableStateOf(0) }
@@ -2563,7 +2767,7 @@ private fun TotalItemsSavedBadge(
         modifier = Modifier
             .height(badgeSizeDp)
             .widthIn(min = badgeSizeDp)
-            .pointerInput(smoothedState, onReopenActiveSync, onTapUpdateIndicator, onBadgeTapWhileActive) {
+            .pointerInput(smoothedState, hasMilestoneBadge, onTapMilestoneBadge, onReopenActiveSync, onTapUpdateIndicator, onBadgeTapWhileActive) {
                 detectTapGestures(
                     onTap = {
                         when {
@@ -2580,6 +2784,9 @@ private fun TotalItemsSavedBadge(
                             }
                             showSpinningApple -> {
                                 showSpinningApple = false
+                            }
+                            hasMilestoneBadge -> {
+                                onTapMilestoneBadge()
                             }
                         }
                     },
@@ -2658,35 +2865,47 @@ private fun TotalItemsSavedBadge(
                                 PixelArtSpinningGreenApple(modifier = Modifier.size(34.dp))
                             }
                         } else {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                Text(
-                                    text = totalCount.toString(),
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp,
-                                    lineHeight = 15.sp,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    style = LocalTextStyle.current.copy(
-                                        platformStyle = PlatformTextStyle(includeFontPadding = false)
-                                    ),
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = "Items",
-                                    fontSize = 9.5.sp,
-                                    lineHeight = 10.5.sp,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    style = LocalTextStyle.current.copy(
-                                        platformStyle = PlatformTextStyle(includeFontPadding = false)
-                                    ),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            Box(contentAlignment = Alignment.Center) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Text(
+                                        text = totalCount.toString(),
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp,
+                                        lineHeight = 15.sp,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        style = LocalTextStyle.current.copy(
+                                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                        ),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = LocalAppStrings.current.itemsLabel,
+                                        fontSize = 9.5.sp,
+                                        lineHeight = 10.5.sp,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        style = LocalTextStyle.current.copy(
+                                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (hasMilestoneBadge) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(top = 4.dp, end = 4.dp)
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFFFFC107))
+                                    )
+                                }
                             }
                         }
                     }
@@ -3656,7 +3875,7 @@ private fun MultiSelectBottomBar(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     modifier = Modifier.testTag("cancel_multi_select_button")
                 ) {
-                    Text("Cancel")
+                    Text(LocalAppStrings.current.cancel)
                 }
 
                 OutlinedButton(
@@ -3671,7 +3890,7 @@ private fun MultiSelectBottomBar(
                         modifier = Modifier.size(17.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("All")
+                    Text(LocalAppStrings.current.allCategory)
                 }
 
                 Button(
@@ -3693,7 +3912,7 @@ private fun MultiSelectBottomBar(
                         modifier = Modifier.size(17.dp)
                     )
                     Spacer(modifier = Modifier.width(5.dp))
-                    Text("Category", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(LocalAppStrings.current.category, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
 
                 Button(
@@ -3715,7 +3934,7 @@ private fun MultiSelectBottomBar(
                         modifier = Modifier.size(17.dp)
                     )
                     Spacer(modifier = Modifier.width(5.dp))
-                    Text("Delete ($selectedCount)", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${LocalAppStrings.current.delete} ($selectedCount)", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -3723,11 +3942,14 @@ private fun MultiSelectBottomBar(
 }
 
 @Composable
-private fun sortOrderShortLabel(sortOrder: SortOrder): String = when (sortOrder) {
-    SortOrder.MOST_USED -> "Most Used"
-    SortOrder.NEWEST -> "Newest"
-    SortOrder.OLDEST -> "Oldest"
-    SortOrder.NAME_ASC -> "Name"
+private fun sortOrderShortLabel(sortOrder: SortOrder): String {
+    val strings = LocalAppStrings.current
+    return when (sortOrder) {
+        SortOrder.MOST_USED -> strings.sortMostUsed
+        SortOrder.NEWEST -> strings.sortNewest
+        SortOrder.OLDEST -> strings.sortOldest
+        SortOrder.NAME_ASC -> strings.sortName
+    }
 }
 
 @Composable
@@ -3738,6 +3960,7 @@ private fun PosBottomNavBar(
     onCreateClick: () -> Unit,
     onMoreClick: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val moreIconRotation by animateFloatAsState(
         targetValue = if (isMoreMenuExpanded) 90f else 0f,
         animationSpec = tween(durationMillis = 180),
@@ -3778,13 +4001,13 @@ private fun PosBottomNavBar(
                         .testTag("nav_scan_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Default.QrCodeScanner,
-                        contentDescription = stringResource(R.string.nav_scan),
+                        imageVector = BarcodeScannerIcon,
+                        contentDescription = strings.scan,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = stringResource(R.string.nav_scan),
+                        text = strings.scan,
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp
                     )
@@ -3809,12 +4032,12 @@ private fun PosBottomNavBar(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Add,
-                        contentDescription = stringResource(R.string.nav_create),
+                        contentDescription = strings.create,
                         modifier = Modifier.size(19.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = stringResource(R.string.nav_create),
+                        text = strings.create,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 15.sp
                     )
@@ -3832,7 +4055,7 @@ private fun PosBottomNavBar(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Default.MoreVert,
-                            contentDescription = stringResource(R.string.nav_more),
+                            contentDescription = strings.navMore,
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.rotate(moreIconRotation)
                         )
@@ -3860,6 +4083,7 @@ private fun EmptyCatalogState(
     onResetFilter: () -> Unit,
     onCreateNew: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -3868,7 +4092,7 @@ private fun EmptyCatalogState(
         verticalArrangement = Arrangement.Center
     ) {
         Text(
-            text = stringResource(R.string.empty_catalog_title),
+            text = strings.emptyCatalogTitle,
             style = MaterialTheme.typography.titleLarge,
             textAlign = TextAlign.Center
         )
@@ -3882,7 +4106,7 @@ private fun EmptyCatalogState(
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 ) {
-                    Text("Show All")
+                    Text(strings.showAll)
                 }
             }
             Button(
@@ -3892,7 +4116,7 @@ private fun EmptyCatalogState(
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 )
             ) {
-                Text("Create Item")
+                Text(strings.createItem)
             }
         }
     }

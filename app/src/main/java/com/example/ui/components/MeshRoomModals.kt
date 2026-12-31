@@ -95,6 +95,11 @@ import com.example.mesh.MeshRoomMode
 import com.example.mesh.MeshRoomSecurity
 import com.example.mesh.NearbyMeshManager
 import com.example.mesh.ParsedMeshQrPayload
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.i18n.LocalIsArabic
+import com.example.ui.i18n.RtlContentBlock
+import com.example.ui.i18n.formatLastSeen
+import com.example.ui.i18n.isolateLtr
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.util.MeshQrCodeCard
 import com.example.util.PasswordSecurityUtil
@@ -140,6 +145,8 @@ fun MeshRoomSetupModal(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val isArabic = LocalIsArabic.current
+    val strings = LocalAppStrings.current
     var nameInput by remember(currentDeviceName) { mutableStateOf(currentDeviceName) }
     val trimmedName = nameInput.trim()
     val isNameValid = trimmedName.length in NearbyMeshManager.MIN_DEVICE_NAME_LENGTH..NearbyMeshManager.MAX_DEVICE_NAME_LENGTH
@@ -212,7 +219,7 @@ fun MeshRoomSetupModal(
                     statusError = null
                     onEnableMeshAfterSetup()
                 } else {
-                    statusError = res.exceptionOrNull()?.message ?: "Could not join from QR code."
+                    statusError = res.exceptionOrNull()?.message ?: if (isArabic) "تعذر الانضمام عبر رمز الاستجابة." else "Could not join from QR code."
                 }
             }
             null -> {
@@ -223,10 +230,10 @@ fun MeshRoomSetupModal(
                         statusError = null
                         onEnableMeshAfterSetup()
                     } else {
-                        statusError = res.exceptionOrNull()?.message ?: "Invalid room code."
+                        statusError = res.exceptionOrNull()?.message ?: if (isArabic) "رمز الغرفة غير صالح." else "Invalid room code."
                     }
                 } else {
-                    statusError = "Unrecognized QR code. Scan a Cashier POS Room or Store QR."
+                    statusError = if (isArabic) "رمز غير معروف. امسح رمز غرفة أو متجر Cashier POS." else "Unrecognized QR code. Scan a Cashier POS Room or Store QR."
                 }
             }
         }
@@ -255,8 +262,8 @@ fun MeshRoomSetupModal(
                 .testTag("mesh_room_setup_modal"),
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            tonalElevation = 6.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.20f)),
+            tonalElevation = 0.dp,
             shadowElevation = 8.dp
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -269,14 +276,20 @@ fun MeshRoomSetupModal(
                 ) {
                     Text(
                         text = when (roomConfig.mode) {
-                            MeshRoomMode.NONE -> "Mesh Room / Store"
-                            MeshRoomMode.PEER_GROUP -> "Peer Room (No Admin)"
-                            MeshRoomMode.MANAGED_STORE_ADMIN -> "Managed Store (Admin)"
-                            MeshRoomMode.MANAGED_STORE_CASHIER -> "Store Register"
+                            MeshRoomMode.NONE -> if (isArabic) "غرفة الشبكة / المتجر" else "Mesh Room / Store"
+                            MeshRoomMode.PEER_GROUP -> if (isArabic) "غرفة الأقران (بدون مدير)" else "Peer Room (No Admin)"
+                            MeshRoomMode.MANAGED_STORE_ADMIN -> if (isArabic) "إدارة المتجر" else "Managed Store (Admin)"
+                            MeshRoomMode.MANAGED_STORE_CASHIER -> if (isArabic) "جهاز الكاشير" else "Store Register"
                         },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = if (isArabic) TextAlign.End else TextAlign.Start,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = if (isArabic) 8.dp else 0.dp)
                     )
                     IconButton(
                         onClick = onDismiss,
@@ -286,7 +299,7 @@ fun MeshRoomSetupModal(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
+                            contentDescription = strings.close,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -304,39 +317,46 @@ fun MeshRoomSetupModal(
                 ) {
                     when (roomConfig.mode) {
                         MeshRoomMode.NONE -> {
-                            Text(
-                                text = "Choose how this register connects offline with nearby devices. Only devices sharing the same room code discover each other.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            val roomStrings = LocalAppStrings.current
+                            val roomIsArabic = LocalIsArabic.current
+                            RtlContentBlock(isArabic = roomIsArabic) {
+                                Text(
+                                    text = roomStrings.roomSetupIntro,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
 
-                            OutlinedTextField(
-                                value = nameInput,
-                                onValueChange = { raw ->
-                                    val normalized = normalizeToWesternDigits(raw)
-                                    if (normalized.length <= NearbyMeshManager.MAX_DEVICE_NAME_LENGTH) {
-                                        nameInput = normalized
-                                        if (statusError != null) statusError = null
-                                    }
-                                },
-                                label = { Text("Register Name (3–12 chars)") },
-                                singleLine = true,
-                                isError = !isNameValid,
-                                supportingText = {
-                                    Text(
-                                        if (!isNameValid) {
-                                            "Enter 3 to 12 characters (${trimmedName.length}/12)"
-                                        } else {
-                                            "Shown to other registers (${trimmedName.length}/12)"
+                            RtlContentBlock(isArabic = roomIsArabic) {
+                                OutlinedTextField(
+                                    value = nameInput,
+                                    onValueChange = { raw ->
+                                        val normalized = normalizeToWesternDigits(raw)
+                                        if (normalized.length <= NearbyMeshManager.MAX_DEVICE_NAME_LENGTH) {
+                                            nameInput = normalized
+                                            if (statusError != null) statusError = null
                                         }
-                                    )
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.ContentOrRtl),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("mesh_room_register_name_input")
-                            )
+                                    },
+                                    label = { Text(roomStrings.registerNameCharsLabel) },
+                                    singleLine = true,
+                                    isError = !isNameValid,
+                                    supportingText = {
+                                        Text(
+                                            if (!isNameValid) {
+                                                if (roomIsArabic) "أدخل من 3 إلى 12 حرفاً (${isolateLtr("${trimmedName.length}/12")})" else "Enter 3 to 12 characters (${trimmedName.length}/12)"
+                                            } else {
+                                                if (roomIsArabic) "يظهر للأجهزة الأخرى (${isolateLtr("${trimmedName.length}/12")})" else "Shown to other registers (${trimmedName.length}/12)"
+                                            }
+                                        )
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.ContentOrRtl),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("mesh_room_register_name_input")
+                                )
+                            }
 
                             statusError?.let { err ->
                                 Surface(
@@ -371,7 +391,7 @@ fun MeshRoomSetupModal(
                             ) {
                                 Icon(Icons.Default.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.size(8.dp))
-                                Text("Scan QR to Join Room / Store", fontWeight = FontWeight.SemiBold)
+                                Text(LocalAppStrings.current.scanQrToJoin, fontWeight = FontWeight.SemiBold)
                             }
 
                             OutlinedButton(
@@ -381,7 +401,7 @@ fun MeshRoomSetupModal(
                             ) {
                                 Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.size(8.dp))
-                                Text("Type 12-Char Code Instead")
+                                Text(LocalAppStrings.current.type12CharCode)
                             }
 
                             AnimatedVisibility(visible = showTypedJoinSection) {
@@ -402,7 +422,7 @@ fun MeshRoomSetupModal(
                                             typedCodeInput = MeshRoomSecurity.formatRoomCode(stripped)
                                             if (statusError != null) statusError = null
                                         },
-                                        label = { Text("Room / Store Code") },
+                                        label = { Text(LocalAppStrings.current.roomStoreCodeLabel) },
                                         placeholder = { Text("XXXX-XXXX-XXXX") },
                                         singleLine = true,
                                         textStyle = LocalTextStyle.current.copy(
@@ -435,7 +455,7 @@ fun MeshRoomSetupModal(
                                             .fillMaxWidth()
                                             .testTag("mesh_join_by_code_button")
                                     ) {
-                                        Text("Join with Code")
+                                        Text(LocalAppStrings.current.joinWithCode)
                                     }
                                 }
                             }
@@ -443,6 +463,7 @@ fun MeshRoomSetupModal(
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                             // 2. Create Peer Room (No Admin)
+                            RtlContentBlock(isArabic = isArabic) {
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.surfaceVariant,
@@ -452,7 +473,7 @@ fun MeshRoomSetupModal(
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable {
                                         if (!isNameValid) {
-                                            statusError = "Register name must be 3 to 12 characters."
+                                            statusError = if (isArabic) "اسم الجهاز يجب أن يكون من 3 إلى 12 حرفاً." else "Register name must be 3 to 12 characters."
                                             return@clickable
                                         }
                                         if (onCreatePeerRoom(trimmedName)) {
@@ -469,9 +490,9 @@ fun MeshRoomSetupModal(
                                 ) {
                                     Icon(Icons.Default.Group, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("Create Peer Room (No Admin)", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                                        Text(strings.createPeerRoom, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
                                         Text(
-                                            "Equal registers sharing a random 12-char code & QR. No remote delete or ban controls.",
+                                            if (isArabic) "أجهزة متساوية تشترك برمز 12 خانة بدون صلاحيات حذف أو حظر." else "Equal registers sharing a random 12-char code & QR. No remote delete or ban controls.",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -479,8 +500,10 @@ fun MeshRoomSetupModal(
                                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
                                 }
                             }
+                            }
 
                             // 3. Create Managed Store (Admin)
+                            RtlContentBlock(isArabic = isArabic) {
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.surfaceVariant,
@@ -490,7 +513,7 @@ fun MeshRoomSetupModal(
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable {
                                         if (!isNameValid) {
-                                            statusError = "Register name must be 3 to 12 characters."
+                                            statusError = if (isArabic) "اسم الجهاز يجب أن يكون من 3 إلى 12 حرفاً." else "Register name must be 3 to 12 characters."
                                             return@clickable
                                         }
                                         statusError = null
@@ -505,9 +528,9 @@ fun MeshRoomSetupModal(
                                 ) {
                                     Icon(Icons.Default.AdminPanelSettings, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("Create Managed Store (Admin)", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                                        Text(strings.createManagedStore, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
                                         Text(
-                                            "Generates cryptographic Admin keys + local PIN for signed Item Maintenance, Ban/Unban & Multi-Admin.",
+                                            if (isArabic) "ينشئ مفاتيح مدير مشفّرة مع رمز حماية محلي لصيانة البيانات وحظر الأجهزة." else "Generates cryptographic Admin keys + local PIN for signed Item Maintenance, Ban/Unban & Multi-Admin.",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -515,12 +538,13 @@ fun MeshRoomSetupModal(
                                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 }
                             }
+                            }
 
                             TextButton(
                                 onClick = { showAdminBackupInput = !showAdminBackupInput },
                                 modifier = Modifier.align(Alignment.CenterHorizontally)
                             ) {
-                                Text("Paste Admin Backup Key", style = MaterialTheme.typography.labelMedium)
+                                Text(LocalAppStrings.current.pasteAdminBackupKey, style = MaterialTheme.typography.labelMedium)
                             }
 
                             AnimatedVisibility(visible = showAdminBackupInput) {
@@ -528,7 +552,7 @@ fun MeshRoomSetupModal(
                                     OutlinedTextField(
                                         value = adminBackupInput,
                                         onValueChange = { adminBackupInput = it },
-                                        label = { Text("Admin Clone Payload") },
+                                        label = { Text(LocalAppStrings.current.adminClonePayload) },
                                         placeholder = { Text("CPOS_ADMIN_CLONE_V1:...") },
                                         minLines = 2,
                                         maxLines = 4,
@@ -555,13 +579,14 @@ fun MeshRoomSetupModal(
                                         },
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Text("Continue to Set Local PIN")
+                                        Text(LocalAppStrings.current.continueToSetPin)
                                     }
                                 }
                             }
                         }
 
                         MeshRoomMode.PEER_GROUP -> {
+                            RtlContentBlock(isArabic = isArabic) {
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = MaterialTheme.colorScheme.primaryContainer,
@@ -575,9 +600,9 @@ fun MeshRoomSetupModal(
                                     Icon(Icons.Default.Group, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
                                     Text(
                                         text = if (roomConfig.awaitingAdminKeyPinning) {
-                                            "Connected by code • waiting for nearby device ($connectedPeersCount online)"
+                                            if (isArabic) "تم الاتصال بالرمز • بانتظار جهاز قريب (${isolateLtr(connectedPeersCount.toString())} متصل)" else "Connected by code • waiting for nearby device ($connectedPeersCount online)"
                                         } else {
-                                            "Equal Peer Room • $connectedPeersCount register(s) online"
+                                            if (isArabic) "غرفة أقران متساوية • ${isolateLtr(connectedPeersCount.toString())} متصل" else "Equal Peer Room • $connectedPeersCount register(s) online"
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         fontWeight = FontWeight.SemiBold,
@@ -585,18 +610,19 @@ fun MeshRoomSetupModal(
                                     )
                                 }
                             }
+                            }
 
                             if (peerRoomQrPayload.isNotBlank()) {
                                 MeshQrCodeCard(
-                                    title = "Peer Room QR Code",
+                                    title = strings.peerRoomQrCode,
                                     qrContent = peerRoomQrPayload,
-                                    subtitle = "Scan from another register to join",
+                                    subtitle = strings.scanFromAnotherRegister,
                                     qrSize = 185.dp
                                 )
                             }
 
                             RoomCodeCopyRow(
-                                label = "Room Code",
+                                label = strings.roomCodeLabel,
                                 code = roomConfig.roomCode,
                                 copied = copiedLabel == "Room Code",
                                 onCopy = { copyToClipboard("Room Code", roomConfig.roomCode) }
@@ -608,11 +634,12 @@ fun MeshRoomSetupModal(
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("Leave Room")
+                                Text(strings.leaveRoom)
                             }
                         }
 
                         MeshRoomMode.MANAGED_STORE_CASHIER -> {
+                            RtlContentBlock(isArabic = isArabic) {
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.primaryContainer,
@@ -626,248 +653,337 @@ fun MeshRoomSetupModal(
                                     Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
                                     Column {
                                         Text(
-                                            "Verified Store Register",
+                                            if (isArabic) "جهاز كاشير موثّق" else "Verified Store Register",
                                             fontWeight = FontWeight.Bold,
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onPrimaryContainer
                                         )
                                         Text(
-                                            "Store Code: ${MeshRoomSecurity.maskRoomCode(roomConfig.roomCode)} • $connectedPeersCount online",
+                                            if (isArabic) {
+                                                "رمز المتجر: ${isolateLtr(MeshRoomSecurity.maskRoomCode(roomConfig.roomCode))} • ${isolateLtr(connectedPeersCount.toString())} متصل"
+                                            } else {
+                                                "Store Code: ${MeshRoomSecurity.maskRoomCode(roomConfig.roomCode)} • $connectedPeersCount online"
+                                            },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                                         )
                                     }
                                 }
                             }
-                            Text(
-                                text = "Remote item maintenance and View-Only restrictions are accepted strictly when signed by your Store Admin.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            }
+                            RtlContentBlock(isArabic = isArabic) {
+                                Text(
+                                    text = strings.cashierSecurityNotice,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                             OutlinedButton(
                                 onClick = { showLeaveConfirmDialog = true },
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("Leave Store")
+                                Text(strings.leaveStore)
                             }
                         }
 
                         MeshRoomMode.MANAGED_STORE_ADMIN -> {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            RtlContentBlock(isArabic = isArabic) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Icon(Icons.Default.AdminPanelSettings, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                                    Column {
-                                        Text(
-                                            "Store Admin Active",
-                                            fontWeight = FontWeight.Bold,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                                        )
-                                        Text(
-                                            "$connectedPeersCount connected • ${knownMeshPeers.size} known",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
-                                        )
-                                    }
-                                }
-                            }
-
-                            // Store Registers (Ban/Unban)
-                            val bannedCount = knownMeshPeers.count { it.isBanned }
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { showRegistersDialog = true }
-                                    .testTag("store_registers_list_row")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        modifier = Modifier.weight(1f)
+                                    // Clean status banner
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Icon(Icons.Default.Devices, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                                        Column {
-                                            Text("Store Registers (${knownMeshPeers.size})", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
-                                            Text(
-                                                if (bannedCount > 0) "$bannedCount banned • Tap to manage" else "View joined registers & ban/unban",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-                                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                                }
-                            }
-
-                            // PIN-Gated Cashier Join QR/Code
-                            Button(
-                                onClick = { pendingPinAction = AdminPinAction.SHOW_CASHIER_JOIN },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("show_cashier_join_qr_button")
-                            ) {
-                                Icon(Icons.Default.QrCode, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.size(8.dp))
-                                Text("Cashier Join QR & Code (PIN)")
-                            }
-
-                            // PIN-Gated Clone Admin QR / Backup
-                            OutlinedButton(
-                                onClick = { pendingPinAction = AdminPinAction.SHOW_ADMIN_CLONE },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("show_clone_admin_qr_button")
-                            ) {
-                                Icon(Icons.Default.AdminPanelSettings, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.size(8.dp))
-                                Text("Clone Admin QR / Backup (PIN)")
-                            }
-
-                            // Collapsible 2-Tap Rotate Store Code Dropdown with 3-second countdown
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            val nextExpanded = !showRotateCodeDropdown
-                                            showRotateCodeDropdown = nextExpanded
-                                            if (!nextExpanded) {
-                                                rotateStage = RotateCodeStage.IDLE
-                                            }
-                                        }
-                                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                                        .testTag("rotate_store_code_dropdown_row"),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Icon(Icons.Default.Refresh, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                                        Text("Rotate Store Code", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
-                                    }
-                                    Icon(
-                                        imageVector = if (showRotateCodeDropdown) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                        contentDescription = if (showRotateCodeDropdown) "Collapse" else "Expand",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-
-                                AnimatedVisibility(visible = showRotateCodeDropdown) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                        Text(
-                                            text = "Generates a new discovery code and pushes it to currently online registers. Requires 2 taps with a 3-second safety timer.",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
                                         Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
-                                            Button(
-                                                onClick = {
-                                                    when (rotateStage) {
-                                                        RotateCodeStage.IDLE -> {
-                                                            rotateCountdown = 3
-                                                            rotateStage = RotateCodeStage.COUNTDOWN
-                                                        }
-                                                        RotateCodeStage.READY -> {
-                                                            onRotateStoreCode()
-                                                            rotateStage = RotateCodeStage.IDLE
-                                                            showRotateCodeDropdown = false
-                                                        }
-                                                        RotateCodeStage.COUNTDOWN -> Unit
-                                                    }
-                                                },
-                                                enabled = rotateStage != RotateCodeStage.COUNTDOWN,
-                                                colors = if (rotateStage == RotateCodeStage.READY) {
-                                                    ButtonDefaults.buttonColors(
-                                                        containerColor = MaterialTheme.colorScheme.error,
-                                                        contentColor = MaterialTheme.colorScheme.onError
-                                                    )
-                                                } else {
-                                                    ButtonDefaults.buttonColors()
-                                                },
-                                                shape = RoundedCornerShape(10.dp),
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .testTag("rotate_store_code_button")
-                                            ) {
+                                            Icon(Icons.Default.AdminPanelSettings, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                                            Column {
                                                 Text(
-                                                    when (rotateStage) {
-                                                        RotateCodeStage.IDLE -> "Rotate Store Code"
-                                                        RotateCodeStage.COUNTDOWN -> "Wait ${rotateCountdown}s…"
-                                                        RotateCodeStage.READY -> "Tap Again to Rotate"
+                                                    if (isArabic) "وضع المدير مفعّل" else "Store Admin Active",
+                                                    fontWeight = FontWeight.Bold,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                                )
+                                                Text(
+                                                    if (isArabic) {
+                                                        "${isolateLtr(connectedPeersCount.toString())} متصل • ${isolateLtr(knownMeshPeers.size.toString())} مسجّل"
+                                                    } else {
+                                                        "$connectedPeersCount connected • ${knownMeshPeers.size} known"
                                                     },
-                                                    fontWeight = FontWeight.SemiBold
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                                                 )
                                             }
-                                            if (rotateStage != RotateCodeStage.IDLE) {
-                                                OutlinedButton(
-                                                    onClick = { rotateStage = RotateCodeStage.IDLE },
-                                                    shape = RoundedCornerShape(10.dp)
+                                        }
+                                    }
+
+                                    // Grouped management rows for a clean, uncluttered panel
+                                    val bannedCount = knownMeshPeers.count { it.isBanned }
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                        tonalElevation = 0.dp,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(modifier = Modifier.fillMaxWidth()) {
+                                            // 1. Store Registers (Ban/Unban)
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable { showRegistersDialog = true }
+                                                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                                                    .testTag("store_registers_list_row"),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                    modifier = Modifier.weight(1f)
                                                 ) {
-                                                    Text("Cancel")
+                                                    Icon(Icons.Default.Devices, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                                    Column {
+                                                        Text(
+                                                            "${strings.storeRegisters} (${isolateLtr(knownMeshPeers.size.toString())})",
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            style = MaterialTheme.typography.bodyMedium,
+                                                            color = MaterialTheme.colorScheme.onSurface
+                                                        )
+                                                        Text(
+                                                            if (bannedCount > 0) {
+                                                                if (isArabic) "${isolateLtr(bannedCount.toString())} محظور • اضغط للإدارة" else "$bannedCount banned • Tap to manage"
+                                                            } else {
+                                                                if (isArabic) "عرض الأجهزة المنضمّة وإدارة الحظر" else "View joined registers & ban/unban"
+                                                            },
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                }
+                                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+
+                                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                                            // 2. Cashier Join QR (PIN-protected)
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable { pendingPinAction = AdminPinAction.SHOW_CASHIER_JOIN }
+                                                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                                                    .testTag("show_cashier_join_qr_button"),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    Icon(Icons.Default.QrCode, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                                    Column {
+                                                        Text(
+                                                            strings.cashierJoinQrBtn,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            style = MaterialTheme.typography.bodyMedium,
+                                                            color = MaterialTheme.colorScheme.onSurface
+                                                        )
+                                                        Text(
+                                                            if (isArabic) "يتطلب رمز الحماية" else "Requires local PIN",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                }
+                                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+
+                                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                                            // 3. Clone Admin / Backup (PIN-protected)
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable { pendingPinAction = AdminPinAction.SHOW_ADMIN_CLONE }
+                                                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                                                    .testTag("show_clone_admin_qr_button"),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    Icon(Icons.Default.AdminPanelSettings, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                                    Column {
+                                                        Text(
+                                                            strings.cloneAdminQrBtn,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            style = MaterialTheme.typography.bodyMedium,
+                                                            color = MaterialTheme.colorScheme.onSurface
+                                                        )
+                                                        Text(
+                                                            if (isArabic) "يتطلب رمز الحماية" else "Requires local PIN",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                }
+                                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+
+                                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                                            // 4. Collapsible 2-Tap Rotate Store Code Row
+                                            Column(modifier = Modifier.fillMaxWidth()) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clickable {
+                                                            val nextExpanded = !showRotateCodeDropdown
+                                                            showRotateCodeDropdown = nextExpanded
+                                                            if (!nextExpanded) {
+                                                                rotateStage = RotateCodeStage.IDLE
+                                                            }
+                                                        }
+                                                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                                                        .testTag("rotate_store_code_dropdown_row"),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                ) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                        modifier = Modifier.weight(1f)
+                                                    ) {
+                                                        Icon(Icons.Default.Refresh, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                                        Text(
+                                                            strings.rotateStoreCode,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            style = MaterialTheme.typography.bodyMedium,
+                                                            color = MaterialTheme.colorScheme.onSurface
+                                                        )
+                                                    }
+                                                    Icon(
+                                                        imageVector = if (showRotateCodeDropdown) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                                        contentDescription = if (showRotateCodeDropdown) "Collapse" else "Expand",
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.size(20.dp)
+                                                    )
+                                                }
+
+                                                AnimatedVisibility(visible = showRotateCodeDropdown) {
+                                                    Column(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                                    ) {
+                                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                                        Text(
+                                                            text = strings.rotateStoreCodeHint,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            modifier = Modifier.fillMaxWidth()
+                                                        )
+                                                        Row(
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                        ) {
+                                                            Button(
+                                                                onClick = {
+                                                                    when (rotateStage) {
+                                                                        RotateCodeStage.IDLE -> {
+                                                                            rotateCountdown = 3
+                                                                            rotateStage = RotateCodeStage.COUNTDOWN
+                                                                        }
+                                                                        RotateCodeStage.READY -> {
+                                                                            onRotateStoreCode()
+                                                                            rotateStage = RotateCodeStage.IDLE
+                                                                            showRotateCodeDropdown = false
+                                                                        }
+                                                                        RotateCodeStage.COUNTDOWN -> Unit
+                                                                    }
+                                                                },
+                                                                enabled = rotateStage != RotateCodeStage.COUNTDOWN,
+                                                                colors = if (rotateStage == RotateCodeStage.READY) {
+                                                                    ButtonDefaults.buttonColors(
+                                                                        containerColor = MaterialTheme.colorScheme.error,
+                                                                        contentColor = MaterialTheme.colorScheme.onError
+                                                                    )
+                                                                } else {
+                                                                    ButtonDefaults.buttonColors()
+                                                                },
+                                                                shape = RoundedCornerShape(10.dp),
+                                                                modifier = Modifier
+                                                                    .weight(1f)
+                                                                    .testTag("rotate_store_code_button")
+                                                            ) {
+                                                                Text(
+                                                                    when (rotateStage) {
+                                                                        RotateCodeStage.IDLE -> strings.rotateStoreCode
+                                                                        RotateCodeStage.COUNTDOWN -> if (isArabic) "انتظر ${isolateLtr("${rotateCountdown}ث")}…" else "Wait ${rotateCountdown}s…"
+                                                                        RotateCodeStage.READY -> if (isArabic) "اضغط مجدداً للتأكيد" else "Tap Again to Rotate"
+                                                                    },
+                                                                    fontWeight = FontWeight.SemiBold,
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis
+                                                                )
+                                                            }
+                                                            if (rotateStage != RotateCodeStage.IDLE) {
+                                                                OutlinedButton(
+                                                                    onClick = { rotateStage = RotateCodeStage.IDLE },
+                                                                    shape = RoundedCornerShape(10.dp)
+                                                                ) {
+                                                                    Text(strings.cancel)
+                                                                }
+                                                            }
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
                                     }
-                                }
-                            }
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OutlinedButton(
-                                    onClick = { showChangePinDialog = true },
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.size(6.dp))
-                                    Text("Change PIN", maxLines = 1)
-                                }
-                                OutlinedButton(
-                                    onClick = { showLeaveConfirmDialog = true },
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text("Leave Store", maxLines = 1)
+                                    // Bottom Utility Actions: Change PIN & Leave Store
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        OutlinedButton(
+                                            onClick = { showChangePinDialog = true },
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.size(6.dp))
+                                            Text(strings.changePin, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        OutlinedButton(
+                                            onClick = { showLeaveConfirmDialog = true },
+                                            shape = RoundedCornerShape(12.dp),
+                                            colors = ButtonDefaults.outlinedButtonColors(
+                                                containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.10f),
+                                                contentColor = MaterialTheme.colorScheme.error
+                                            ),
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(strings.leaveStore, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -887,10 +1003,11 @@ fun MeshRoomSetupModal(
     }
 
     if (showCreateStorePinDialog) {
+        val dlgStrings = LocalAppStrings.current
         SetLocalPinDialog(
-            title = "Set Local Admin PIN",
-            subtitle = "This PIN protects your Cashier Join QR and Clone Admin QR on this phone (4–8 digits).",
-            confirmLabel = "Create Store",
+            title = dlgStrings.setLocalAdminPinTitle,
+            subtitle = dlgStrings.setLocalAdminPinSubtitle,
+            confirmLabel = dlgStrings.createStoreAction,
             onConfirm = { pin ->
                 val res = onCreateManagedStore(trimmedName, pin)
                 if (res.isSuccess) {
@@ -908,10 +1025,11 @@ fun MeshRoomSetupModal(
 
     val cloneQr = pendingAdminCloneQr
     if (cloneQr != null) {
+        val dlgStrings = LocalAppStrings.current
         SetLocalPinDialog(
-            title = "Clone Admin — Set Local PIN",
-            subtitle = "All cloned Admins have equal privileges. Set a local PIN (4–8 digits) to protect Admin QRs on this phone.",
-            confirmLabel = "Activate Admin",
+            title = dlgStrings.cloneAdminSetPinTitle,
+            subtitle = dlgStrings.cloneAdminSetPinSubtitle,
+            confirmLabel = dlgStrings.activateAdminAction,
             onConfirm = { pin ->
                 val res = onCloneAdminFromQr(trimmedName, cloneQr, pin)
                 if (res.isSuccess) {
@@ -929,12 +1047,14 @@ fun MeshRoomSetupModal(
 
     val pinAction = pendingPinAction
     if (pinAction != null) {
+        val dlgStrings = LocalAppStrings.current
+        val dlgIsArabic = LocalIsArabic.current
         VerifyLocalPinDialog(
-            title = if (pinAction == AdminPinAction.SHOW_CASHIER_JOIN) "Enter Admin PIN" else "Confirm Admin PIN",
+            title = if (pinAction == AdminPinAction.SHOW_CASHIER_JOIN) dlgStrings.enterAdminPin else dlgStrings.confirmAdminPin,
             subtitle = if (pinAction == AdminPinAction.SHOW_CASHIER_JOIN) {
-                "Verify your local PIN to reveal the Cashier Join QR and code."
+                if (dlgIsArabic) "تحقق من رمز PIN لإظهار رمز QR وكود انضمام الكاشير." else "Verify your local PIN to reveal the Cashier Join QR and code."
             } else {
-                "Verify your local PIN to reveal the Clone Admin QR and backup key."
+                if (dlgIsArabic) "تحقق من رمز PIN لإظهار رمز QR للمدير الإضافي ومفتاح النسخ الاحتياطي." else "Verify your local PIN to reveal the Clone Admin QR and backup key."
             },
             onVerify = { pin -> onVerifyLocalAdminPin(pin) },
             onSuccess = {
@@ -995,16 +1115,23 @@ fun MeshRoomSetupModal(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (qrOverlay == AdminPinAction.SHOW_CASHIER_JOIN) "Cashier Join QR" else "Clone Admin QR",
+                                text = if (qrOverlay == AdminPinAction.SHOW_CASHIER_JOIN) LocalAppStrings.current.cashierJoinQr else LocalAppStrings.current.cloneAdminQr,
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                textAlign = if (LocalIsArabic.current) TextAlign.End else TextAlign.Start,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = if (LocalIsArabic.current) 8.dp else 0.dp)
                             )
                             IconButton(onClick = { activeQrOverlay = null }) {
-                                Icon(Icons.Default.Close, contentDescription = "Close")
+                                Icon(Icons.Default.Close, contentDescription = LocalAppStrings.current.close)
                             }
                         }
 
                         if (qrOverlay == AdminPinAction.SHOW_ADMIN_CLONE) {
+                            RtlContentBlock(isArabic = isArabic) {
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = MaterialTheme.colorScheme.errorContainer
@@ -1016,23 +1143,24 @@ fun MeshRoomSetupModal(
                                 ) {
                                     Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(18.dp))
                                     Text(
-                                        "Keep this private! Anyone with this QR/key gets equal Store Admin rights.",
+                                        if (isArabic) "احتفظ به سراً! أي شخص يملك هذا الرمز يحصل على صلاحيات مدير متجر كاملة." else "Keep this private! Anyone with this QR/key gets equal Store Admin rights.",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onErrorContainer
                                     )
                                 }
+                            }
                             }
                         }
 
                         val payload = if (qrOverlay == AdminPinAction.SHOW_CASHIER_JOIN) cashierJoinQrPayload else adminCloneQrPayload
                         if (payload.isNotBlank()) {
                             MeshQrCodeCard(
-                                title = if (qrOverlay == AdminPinAction.SHOW_CASHIER_JOIN) "Scan on Cashier Register" else "Scan on 2nd Admin Phone",
+                                title = if (qrOverlay == AdminPinAction.SHOW_CASHIER_JOIN) LocalAppStrings.current.scanOnCashierRegister else LocalAppStrings.current.scanOn2ndAdminPhone,
                                 qrContent = payload,
                                 subtitle = if (qrOverlay == AdminPinAction.SHOW_CASHIER_JOIN) {
-                                    "Scan from a cashier register to join"
+                                    LocalAppStrings.current.scanFromAnotherRegister
                                 } else {
-                                    "Grants full equal Admin access"
+                                    if (LocalIsArabic.current) "يمنح صلاحيات مدير كاملة ومتساوية" else "Grants full equal Admin access"
                                 },
                                 accentColor = if (qrOverlay == AdminPinAction.SHOW_ADMIN_CLONE) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                                 qrSize = 200.dp
@@ -1041,7 +1169,7 @@ fun MeshRoomSetupModal(
 
                         if (qrOverlay == AdminPinAction.SHOW_CASHIER_JOIN) {
                             RoomCodeCopyRow(
-                                label = "Fallback Code",
+                                label = LocalAppStrings.current.fallbackCode,
                                 code = roomConfig.roomCode,
                                 copied = copiedLabel == "Fallback Code",
                                 onCopy = { copyToClipboard("Fallback Code", roomConfig.roomCode) }
@@ -1057,7 +1185,7 @@ fun MeshRoomSetupModal(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(Modifier.size(8.dp))
-                                Text(if (copiedLabel == "Admin Backup Key") "Backup Key Copied" else "Copy Backup Key")
+                                Text(if (copiedLabel == "Admin Backup Key") LocalAppStrings.current.backupKeyCopied else LocalAppStrings.current.copyBackupKey)
                             }
                         }
                     }
@@ -1083,11 +1211,20 @@ fun MeshRoomSetupModal(
     }
 
     if (showLeaveConfirmDialog) {
+        val dlgStrings = LocalAppStrings.current
+        val dlgIsArabic = LocalIsArabic.current
+        RtlContentBlock(isArabic = dlgIsArabic) {
         AlertDialog(
             onDismissRequest = { showLeaveConfirmDialog = false },
-            title = { Text("Leave Current Room?") },
+            title = {
+                RtlContentBlock(isArabic = dlgIsArabic) {
+                    Text(dlgStrings.leaveCurrentRoomTitle, modifier = Modifier.fillMaxWidth())
+                }
+            },
             text = {
-                Text("This disconnects from the room/store and clears room credentials from this device. Your catalog items, categories, keywords, and scan stats will NOT be deleted.")
+                RtlContentBlock(isArabic = dlgIsArabic) {
+                    Text(dlgStrings.leaveCurrentRoomBody, modifier = Modifier.fillMaxWidth())
+                }
             },
             confirmButton = {
                 Button(
@@ -1100,15 +1237,16 @@ fun MeshRoomSetupModal(
                         contentColor = MaterialTheme.colorScheme.onError
                     )
                 ) {
-                    Text("Leave")
+                    Text(dlgStrings.leaveAction)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showLeaveConfirmDialog = false }) {
-                    Text("Cancel")
+                    Text(dlgStrings.cancel)
                 }
             }
         )
+        }
     }
 }
 
@@ -1119,6 +1257,7 @@ private fun RoomCodeCopyRow(
     copied: Boolean,
     onCopy: () -> Unit
 ) {
+    RtlContentBlock(isArabic = LocalIsArabic.current) {
     Surface(
         shape = RoundedCornerShape(10.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -1136,7 +1275,7 @@ private fun RoomCodeCopyRow(
                 Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
                     text = code,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Ltr),
                     fontFamily = JetBrainsMonoFontFamily,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -1149,13 +1288,14 @@ private fun RoomCodeCopyRow(
             ) {
                 Icon(
                     if (copied) Icons.Default.Check else Icons.Default.ContentCopy,
-                    contentDescription = "Copy",
+                    contentDescription = LocalAppStrings.current.copyAction,
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(Modifier.size(6.dp))
-                Text(if (copied) "Copied" else "Copy")
+                Text(if (copied) LocalAppStrings.current.copiedAction else LocalAppStrings.current.copyAction)
             }
         }
+    }
     }
 }
 
@@ -1179,54 +1319,62 @@ private fun SetLocalPinDialog(
         keyboardController?.show()
     }
 
+    RtlContentBlock {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title, fontWeight = FontWeight.Bold) },
+        title = {
+            RtlContentBlock {
+                Text(title, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth())
+            }
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedTextField(
-                    value = pin,
-                    onValueChange = { raw ->
-                        val cleaned = normalizeToWesternDigits(raw).filter { it in '0'..'9' }.take(PasswordSecurityUtil.MAX_LOCAL_PIN_LENGTH)
-                        pin = cleaned
-                        if (error != null) error = null
-                    },
-                    label = { Text("Local PIN (4–8 digits)") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Next),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth().focusRequester(pinFocusRequester).testTag("set_local_pin_input")
-                )
-                OutlinedTextField(
-                    value = confirmPin,
-                    onValueChange = { raw ->
-                        val cleaned = normalizeToWesternDigits(raw).filter { it in '0'..'9' }.take(PasswordSecurityUtil.MAX_LOCAL_PIN_LENGTH)
-                        confirmPin = cleaned
-                        if (error != null) error = null
-                    },
-                    label = { Text("Confirm PIN") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                error?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+            RtlContentBlock {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedTextField(
+                        value = pin,
+                        onValueChange = { raw ->
+                            val cleaned = normalizeToWesternDigits(raw).filter { it in '0'..'9' }.take(PasswordSecurityUtil.MAX_LOCAL_PIN_LENGTH)
+                            pin = cleaned
+                            if (error != null) error = null
+                        },
+                        label = { Text(LocalAppStrings.current.localPinDigitsLabel) },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Next),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth().focusRequester(pinFocusRequester).testTag("set_local_pin_input")
+                    )
+                    OutlinedTextField(
+                        value = confirmPin,
+                        onValueChange = { raw ->
+                            val cleaned = normalizeToWesternDigits(raw).filter { it in '0'..'9' }.take(PasswordSecurityUtil.MAX_LOCAL_PIN_LENGTH)
+                            confirmPin = cleaned
+                            if (error != null) error = null
+                        },
+                        label = { Text(LocalAppStrings.current.confirmPinLabel) },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    error?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                    }
                 }
             }
         },
         confirmButton = {
+            val isAr = LocalIsArabic.current
             Button(
                 onClick = {
                     if (!PasswordSecurityUtil.validateLocalPin(pin)) {
-                        error = "PIN must be 4 to 8 digits."
+                        error = if (isAr) "يجب أن يكون الرمز من 4 إلى 8 أرقام." else "PIN must be 4 to 8 digits."
                         return@Button
                     }
                     if (pin != confirmPin) {
-                        error = "PINs do not match."
+                        error = if (isAr) "الرمزان غير متطابقين." else "PINs do not match."
                         return@Button
                     }
                     error = onConfirm(pin)
@@ -1237,9 +1385,10 @@ private fun SetLocalPinDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(LocalAppStrings.current.cancel) }
         }
     )
+    }
 }
 
 @Composable
@@ -1261,29 +1410,36 @@ private fun VerifyLocalPinDialog(
         keyboardController?.show()
     }
 
+    RtlContentBlock {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title, fontWeight = FontWeight.Bold) },
+        title = {
+            RtlContentBlock {
+                Text(title, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth())
+            }
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedTextField(
-                    value = pin,
-                    onValueChange = { raw ->
-                        pin = normalizeToWesternDigits(raw).filter { it in '0'..'9' }.take(PasswordSecurityUtil.MAX_LOCAL_PIN_LENGTH)
-                        if (error) error = false
-                    },
-                    label = { Text("Local Admin PIN") },
-                    singleLine = true,
-                    isError = error,
-                    supportingText = if (error) {
-                        { Text("Incorrect PIN", color = MaterialTheme.colorScheme.error) }
-                    } else null,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth().focusRequester(pinFocusRequester).testTag("verify_local_pin_input")
-                )
+            RtlContentBlock {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedTextField(
+                        value = pin,
+                        onValueChange = { raw ->
+                            pin = normalizeToWesternDigits(raw).filter { it in '0'..'9' }.take(PasswordSecurityUtil.MAX_LOCAL_PIN_LENGTH)
+                            if (error) error = false
+                        },
+                        label = { Text(LocalAppStrings.current.localAdminPinLabel) },
+                        singleLine = true,
+                        isError = error,
+                        supportingText = if (error) {
+                            { Text(LocalAppStrings.current.incorrectPin, color = MaterialTheme.colorScheme.error) }
+                        } else null,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth().focusRequester(pinFocusRequester).testTag("verify_local_pin_input")
+                    )
+                }
             }
         },
         confirmButton = {
@@ -1299,13 +1455,14 @@ private fun VerifyLocalPinDialog(
                 },
                 modifier = Modifier.testTag("confirm_verify_local_pin_button")
             ) {
-                Text("Unlock")
+                Text(LocalAppStrings.current.unlockAction)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(LocalAppStrings.current.cancel) }
         }
     )
+    }
 }
 
 @Composable
@@ -1325,47 +1482,55 @@ private fun ChangeLocalPinDialog(
         keyboardController?.show()
     }
 
+    RtlContentBlock {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Change Local Admin PIN", fontWeight = FontWeight.Bold) },
+        title = {
+            RtlContentBlock {
+                Text(LocalAppStrings.current.changeLocalAdminPinTitle, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth())
+            }
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = currentPin,
-                    onValueChange = {
-                        currentPin = normalizeToWesternDigits(it).filter { c -> c in '0'..'9' }.take(8)
-                        error = null
-                    },
-                    label = { Text("Current PIN") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth().focusRequester(pinFocusRequester)
-                )
-                OutlinedTextField(
-                    value = newPin,
-                    onValueChange = {
-                        newPin = normalizeToWesternDigits(it).filter { c -> c in '0'..'9' }.take(8)
-                        error = null
-                    },
-                    label = { Text("New PIN (4–8 digits)") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                error?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+            RtlContentBlock {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = currentPin,
+                        onValueChange = {
+                            currentPin = normalizeToWesternDigits(it).filter { c -> c in '0'..'9' }.take(8)
+                            error = null
+                        },
+                        label = { Text(LocalAppStrings.current.currentPinLabel) },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth().focusRequester(pinFocusRequester)
+                    )
+                    OutlinedTextField(
+                        value = newPin,
+                        onValueChange = {
+                            newPin = normalizeToWesternDigits(it).filter { c -> c in '0'..'9' }.take(8)
+                            error = null
+                        },
+                        label = { Text(LocalAppStrings.current.newPinDigitsLabel) },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    error?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                    }
                 }
             }
         },
         confirmButton = {
+            val isAr = LocalIsArabic.current
             Button(
                 onClick = {
                     if (!PasswordSecurityUtil.validateLocalPin(newPin)) {
-                        error = "New PIN must be 4 to 8 digits."
+                        error = if (isAr) "يجب أن يكون الرمز الجديد من 4 إلى 8 أرقام." else "New PIN must be 4 to 8 digits."
                         return@Button
                     }
                     if (onUpdatePin(currentPin, newPin)) {
@@ -1373,17 +1538,18 @@ private fun ChangeLocalPinDialog(
                         onDismiss()
                     } else {
                         ScanSoundPlayer.playActionError()
-                        error = "Current PIN is incorrect."
+                        error = if (isAr) "رمز الحماية الحالي غير صحيح." else "Current PIN is incorrect."
                     }
                 }
             ) {
-                Text("Update")
+                Text(if (isAr) "تحديث" else "Update")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(LocalAppStrings.current.cancel) }
         }
     )
+    }
 }
 
 @Composable
@@ -1416,9 +1582,19 @@ private fun StoreRegistersDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Store Registers (${peers.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "${LocalAppStrings.current.storeRegisters} (${isolateLtr(peers.size.toString())})",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = if (LocalIsArabic.current) TextAlign.End else TextAlign.Start,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = if (LocalIsArabic.current) 8.dp else 0.dp)
+                    )
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Close")
+                        Icon(Icons.Default.Close, contentDescription = LocalAppStrings.current.close)
                     }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -1432,7 +1608,7 @@ private fun StoreRegistersDialog(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(Icons.Default.Devices, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(32.dp))
-                        Text("No registers have joined yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                        Text(LocalAppStrings.current.noRegistersJoinedYet, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                     }
                 } else {
                     LazyColumn(
@@ -1453,6 +1629,7 @@ private fun StoreRegistersDialog(
                                 ),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
+                                RtlContentBlock(isArabic = LocalIsArabic.current) {
                                 Row(
                                     modifier = Modifier.padding(10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -1469,7 +1646,7 @@ private fun StoreRegistersDialog(
                                                     shape = RoundedCornerShape(6.dp),
                                                     color = MaterialTheme.colorScheme.primaryContainer
                                                 ) {
-                                                    Text("ADMIN", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp))
+                                                    Text(LocalAppStrings.current.adminBadge, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp))
                                                 }
                                             }
                                             if (peer.isBanned) {
@@ -1477,12 +1654,12 @@ private fun StoreRegistersDialog(
                                                     shape = RoundedCornerShape(6.dp),
                                                     color = MaterialTheme.colorScheme.errorContainer
                                                 ) {
-                                                    Text("BANNED", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp))
+                                                    Text(LocalAppStrings.current.bannedBadge, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp))
                                                 }
                                             }
                                         }
                                         Text(
-                                            text = if (peer.isOnline) "Online now" else "Last seen $lastSeen",
+                                            text = if (peer.isOnline) LocalAppStrings.current.onlineNow else formatLastSeen(LocalIsArabic.current, lastSeen),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = if (peer.isOnline) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -1505,15 +1682,16 @@ private fun StoreRegistersDialog(
                                         ) {
                                             Icon(Icons.Default.Block, contentDescription = null, modifier = Modifier.size(14.dp))
                                             Spacer(Modifier.size(4.dp))
-                                            Text(if (peer.isBanned) "Unban" else "Ban", style = MaterialTheme.typography.labelSmall)
+                                            Text(if (peer.isBanned) LocalAppStrings.current.unbanAction else LocalAppStrings.current.banAction, style = MaterialTheme.typography.labelSmall)
                                         }
                                     }
                                     IconButton(
                                         onClick = { onRemovePeer(peer.peerKey) },
                                         modifier = Modifier.size(32.dp)
                                     ) {
-                                        Icon(Icons.Default.Delete, contentDescription = "Remove", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Icon(Icons.Default.Delete, contentDescription = LocalAppStrings.current.remove, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
+                                }
                                 }
                             }
                         }

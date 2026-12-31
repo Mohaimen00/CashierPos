@@ -6,6 +6,73 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
+/**
+ * Custom 1D barcode scanner icon: 4 crisp corner viewfinder brackets framing vertical barcode bars.
+ */
+val BarcodeScannerIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "BarcodeScanner",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        // Top-left corner bracket
+        path(
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 2f
+        ) {
+            moveTo(3f, 7f)
+            lineTo(3f, 5f)
+            arcToRelative(2f, 2f, 0f, false, true, 2f, -2f)
+            lineTo(7f, 3f)
+        }
+        // Top-right corner bracket
+        path(
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 2f
+        ) {
+            moveTo(17f, 3f)
+            lineTo(19f, 3f)
+            arcToRelative(2f, 2f, 0f, false, true, 2f, 2f)
+            lineTo(21f, 7f)
+        }
+        // Bottom-left corner bracket
+        path(
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 2f
+        ) {
+            moveTo(3f, 17f)
+            lineTo(3f, 19f)
+            arcToRelative(2f, 2f, 0f, false, false, 2f, 2f)
+            lineTo(7f, 21f)
+        }
+        // Bottom-right corner bracket
+        path(
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 2f
+        ) {
+            moveTo(17f, 21f)
+            lineTo(19f, 21f)
+            arcToRelative(2f, 2f, 0f, false, false, 2f, -2f)
+            lineTo(21f, 17f)
+        }
+        // 1D vertical barcode bars (varying widths: 2, 1, 2, 1, 2)
+        path(fill = SolidColor(Color.Black)) {
+            // Bar 1 (2px)
+            moveTo(5.5f, 7f); lineTo(7.5f, 7f); lineTo(7.5f, 17f); lineTo(5.5f, 17f); close()
+            // Bar 2 (1px)
+            moveTo(9f, 7f); lineTo(10f, 7f); lineTo(10f, 17f); lineTo(9f, 17f); close()
+            // Bar 3 (2px)
+            moveTo(11.5f, 7f); lineTo(13.5f, 7f); lineTo(13.5f, 17f); lineTo(11.5f, 17f); close()
+            // Bar 4 (1px)
+            moveTo(15f, 7f); lineTo(16f, 7f); lineTo(16f, 17f); lineTo(15f, 17f); close()
+            // Bar 5 (2px)
+            moveTo(17f, 7f); lineTo(18.5f, 7f); lineTo(18.5f, 17f); lineTo(17f, 17f); close()
+        }
+    }.build()
+}
+
 val WhiteGoodsCategoryVector: ImageVector by lazy {
     ImageVector.Builder(
         name = "WhiteGoodsAppliance",

@@ -218,6 +218,11 @@ import com.example.data.RecentlyDeletedItem
 import com.example.mesh.AdminMaintenanceCommand
 import com.example.mesh.KnownMeshPeer
 import com.example.mesh.NearbyMeshManager
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.i18n.LocalIsArabic
+import com.example.ui.i18n.RtlContentBlock
+import com.example.ui.i18n.formatDuplicateBarcodesCountBody
+import com.example.ui.i18n.isolateLtr
 import com.example.ui.theme.AppThemePreset
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.util.BarcodeDecoderUtil
@@ -260,6 +265,8 @@ fun BarcodeScannerModal(
     DismissOnScreenOffOrStopEffect(onDismiss = onDismiss)
 
     val context = LocalContext.current
+    val strings = LocalAppStrings.current
+    val isArabic = LocalIsArabic.current
     val scope = rememberCoroutineScope()
 
     var hasCameraPermission by remember {
@@ -370,11 +377,11 @@ fun BarcodeScannerModal(
                         }
                     } else {
                         ScanSoundPlayer.playActionError()
-                        imageScanError = "Could not detect a barcode in that image"
+                        imageScanError = strings.couldNotDetectBarcodeInImage
                     }
                 } else {
                     ScanSoundPlayer.playActionError()
-                    imageScanError = "Could not load image"
+                    imageScanError = strings.couldNotLoadImage
                 }
             }
         }
@@ -432,8 +439,14 @@ fun BarcodeScannerModal(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (isQrMode) "Scan QR Code" else "Scan Barcode",
-                                style = MaterialTheme.typography.titleLarge
+                                text = if (isQrMode) strings.scanQrCode else strings.scanBarcode,
+                                style = MaterialTheme.typography.titleLarge,
+                                textAlign = if (isArabic) TextAlign.End else TextAlign.Start,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = if (isArabic) 8.dp else 0.dp)
                             )
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -446,7 +459,7 @@ fun BarcodeScannerModal(
                                     ) {
                                         Icon(
                                             imageVector = if (torchEnabled) Icons.Default.FlashOn else Icons.Default.FlashOff,
-                                            contentDescription = if (torchEnabled) "Turn off flashlight" else "Turn on flashlight",
+                                            contentDescription = if (torchEnabled) strings.turnOffFlashlightDesc else strings.turnOnFlashlightDesc,
                                             tint = if (torchEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
@@ -461,7 +474,7 @@ fun BarcodeScannerModal(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Close,
-                                        contentDescription = "Close"
+                                        contentDescription = strings.close
                                     )
                                 }
                             }
@@ -535,7 +548,7 @@ fun BarcodeScannerModal(
                                         contentColor = MaterialTheme.colorScheme.onPrimary
                                     )
                                 ) {
-                                    Text("Allow Camera")
+                                    Text(strings.allowCamera)
                                 }
                             } else if (isScannerPaused) {
                                 Column(
@@ -552,13 +565,14 @@ fun BarcodeScannerModal(
                                         modifier = Modifier.size(36.dp)
                                     )
                                     Text(
-                                        text = "Scanner Paused (Battery Saver)",
+                                        text = strings.scannerPausedTitle,
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color.White
+                                        color = Color.White,
+                                        textAlign = TextAlign.Center
                                     )
                                     Text(
-                                        text = "Camera was paused after 60s idle to save battery.",
+                                        text = strings.scannerPausedBody,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = Color(0xFFB0B0C0),
                                         textAlign = TextAlign.Center
@@ -583,7 +597,7 @@ fun BarcodeScannerModal(
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Resume Scanner")
+                                        Text(strings.resumeScanner)
                                     }
                                 }
                             } else {
@@ -621,41 +635,37 @@ fun BarcodeScannerModal(
 
                                 Canvas(modifier = Modifier.fillMaxSize()) {
                                     val reticleColor = if (isLockingOn || isCameraFrozen) primaryColor else primaryColor.copy(alpha = 0.78f)
+                                    val frameW: Float
+                                    val frameH: Float
+                                    val cornerLen: Float
                                     if (isQrMode) {
                                         val side = minOf(size.width, size.height) * 0.72f
-                                        val left = (size.width - side) / 2f
-                                        val top = (size.height - side) / 2f
-                                        val right = left + side
-                                        val bottom = top + side
-                                        val cornerLen = side * 0.22f
-                                        val strokeW = if (isLockingOn || isCameraFrozen) 8f else 5f
-
-                                        // Top-left bracket
-                                        drawLine(reticleColor, Offset(left, top), Offset(left + cornerLen, top), strokeW, StrokeCap.Round)
-                                        drawLine(reticleColor, Offset(left, top), Offset(left, top + cornerLen), strokeW, StrokeCap.Round)
-                                        // Top-right bracket
-                                        drawLine(reticleColor, Offset(right, top), Offset(right - cornerLen, top), strokeW, StrokeCap.Round)
-                                        drawLine(reticleColor, Offset(right, top), Offset(right, top + cornerLen), strokeW, StrokeCap.Round)
-                                        // Bottom-left bracket
-                                        drawLine(reticleColor, Offset(left, bottom), Offset(left + cornerLen, bottom), strokeW, StrokeCap.Round)
-                                        drawLine(reticleColor, Offset(left, bottom), Offset(left, bottom - cornerLen), strokeW, StrokeCap.Round)
-                                        // Bottom-right bracket
-                                        drawLine(reticleColor, Offset(right, bottom), Offset(right - cornerLen, bottom), strokeW, StrokeCap.Round)
-                                        drawLine(reticleColor, Offset(right, bottom), Offset(right, bottom - cornerLen), strokeW, StrokeCap.Round)
+                                        frameW = side
+                                        frameH = side
+                                        cornerLen = side * 0.22f
                                     } else {
-                                        val rectW = size.width * 0.78f
-                                        val rectH = size.height * 0.54f
-                                        val left = (size.width - rectW) / 2f
-                                        val top = (size.height - rectH) / 2f
-
-                                        drawRoundRect(
-                                            color = if (isLockingOn || isCameraFrozen) primaryColor else primaryColor.copy(alpha = 0.72f),
-                                            topLeft = Offset(left, top),
-                                            size = Size(rectW, rectH),
-                                            cornerRadius = CornerRadius(20f, 20f),
-                                            style = Stroke(width = if (isLockingOn || isCameraFrozen) 6f else 3f)
-                                        )
+                                        frameW = size.width * 0.80f
+                                        frameH = size.height * 0.50f
+                                        cornerLen = minOf(frameW, frameH) * 0.24f
                                     }
+                                    val left = (size.width - frameW) / 2f
+                                    val top = (size.height - frameH) / 2f
+                                    val right = left + frameW
+                                    val bottom = top + frameH
+                                    val strokeW = if (isLockingOn || isCameraFrozen) 8f else 5f
+
+                                    // Top-left bracket
+                                    drawLine(reticleColor, Offset(left, top), Offset(left + cornerLen, top), strokeW, StrokeCap.Round)
+                                    drawLine(reticleColor, Offset(left, top), Offset(left, top + cornerLen), strokeW, StrokeCap.Round)
+                                    // Top-right bracket
+                                    drawLine(reticleColor, Offset(right, top), Offset(right - cornerLen, top), strokeW, StrokeCap.Round)
+                                    drawLine(reticleColor, Offset(right, top), Offset(right, top + cornerLen), strokeW, StrokeCap.Round)
+                                    // Bottom-left bracket
+                                    drawLine(reticleColor, Offset(left, bottom), Offset(left + cornerLen, bottom), strokeW, StrokeCap.Round)
+                                    drawLine(reticleColor, Offset(left, bottom), Offset(left, bottom - cornerLen), strokeW, StrokeCap.Round)
+                                    // Bottom-right bracket
+                                    drawLine(reticleColor, Offset(right, bottom), Offset(right - cornerLen, bottom), strokeW, StrokeCap.Round)
+                                    drawLine(reticleColor, Offset(right, bottom), Offset(right, bottom - cornerLen), strokeW, StrokeCap.Round)
                                 }
 
                                 // Subtle, minimal lock icon overlay when camera preview is frozen (no text banner)
@@ -707,8 +717,8 @@ fun BarcodeScannerModal(
                                             verticalArrangement = Arrangement.spacedBy(5.dp)
                                         ) {
                                             Text(
-                                                text = "Verifying: ${verifyingCandidate.orEmpty()}…",
-                                                fontFamily = JetBrainsMonoFontFamily,
+                                                text = "${strings.verifyingPrefix} ${isolateLtr(verifyingCandidate.orEmpty())}…",
+                                                fontFamily = if (isArabic) null else JetBrainsMonoFontFamily,
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = FontWeight.Bold,
                                                 color = Color.White,
@@ -750,7 +760,7 @@ fun BarcodeScannerModal(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Scan from Saved Image")
+                        Text(strings.scanFromSavedImage)
                     }
 
                     imageScanError?.let { errorText ->
@@ -780,27 +790,31 @@ fun BarcodeScannerModal(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedTextField(
-                            value = manualBarcode,
-                            onValueChange = {
-                                manualBarcode = if (isQrMode) it else normalizeToWesternDigits(it)
-                            },
-                            label = { Text(if (isQrMode) "QR / Room Code" else "Barcode Number") },
-                            singleLine = true,
-                            textStyle = LocalTextStyle.current.copy(
-                                textDirection = TextDirection.Ltr
-                            ),
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = if (isQrMode) KeyboardType.Text else KeyboardType.Number,
-                                imeAction = ImeAction.Done
-                            ),
-                            keyboardActions = KeyboardActions(
-                                onDone = { submitManualBarcode() }
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("scanner_manual_input")
-                        )
+                        Box(modifier = Modifier.weight(1f)) {
+                            RtlContentBlock(isArabic = isArabic) {
+                                OutlinedTextField(
+                                    value = manualBarcode,
+                                    onValueChange = {
+                                        manualBarcode = if (isQrMode) it else normalizeToWesternDigits(it)
+                                    },
+                                    label = { Text(if (isQrMode) strings.qrOrRoomCode else strings.barcodeNumber) },
+                                    singleLine = true,
+                                    textStyle = LocalTextStyle.current.copy(
+                                        textDirection = TextDirection.Ltr
+                                    ),
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = if (isQrMode) KeyboardType.Text else KeyboardType.Number,
+                                        imeAction = ImeAction.Done
+                                    ),
+                                    keyboardActions = KeyboardActions(
+                                        onDone = { submitManualBarcode() }
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("scanner_manual_input")
+                                )
+                            }
+                        }
                         Button(
                             onClick = submitManualBarcode,
                             colors = ButtonDefaults.buttonColors(
@@ -809,7 +823,7 @@ fun BarcodeScannerModal(
                             ),
                             modifier = Modifier.testTag("scanner_submit_button")
                         ) {
-                            Text("Done")
+                            Text(strings.done)
                         }
                     }
                     Spacer(modifier = Modifier.height(6.dp))
@@ -850,6 +864,7 @@ fun VisualImageSearchModal(
 
     var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
     val primaryColor = MaterialTheme.colorScheme.primary
+    val strings = LocalAppStrings.current
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -888,8 +903,14 @@ fun VisualImageSearchModal(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Image Search",
-                        style = MaterialTheme.typography.titleLarge
+                        text = strings.imageSearch,
+                        style = MaterialTheme.typography.titleLarge,
+                        textAlign = if (LocalIsArabic.current) TextAlign.End else TextAlign.Start,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = if (LocalIsArabic.current) 8.dp else 0.dp)
                     )
                     IconButton(
                         onClick = onDismiss,
@@ -897,7 +918,7 @@ fun VisualImageSearchModal(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Close"
+                            contentDescription = strings.close
                         )
                     }
                 }
@@ -928,7 +949,7 @@ fun VisualImageSearchModal(
                                 contentColor = MaterialTheme.colorScheme.onPrimary
                             )
                         ) {
-                            Text("Allow Camera")
+                            Text(strings.allowCamera)
                         }
                     }
 
@@ -986,7 +1007,7 @@ fun VisualImageSearchModal(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Capture", fontWeight = FontWeight.Bold)
+                        Text(strings.capture, fontWeight = FontWeight.Bold)
                     }
 
                     OutlinedButton(
@@ -1005,7 +1026,7 @@ fun VisualImageSearchModal(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Saved Image")
+                        Text(strings.savedImage)
                     }
                 }
             }
@@ -1032,74 +1053,81 @@ fun ConfirmDeleteDuplicatesDialog(
             }
     }
     var showDuplicatesList by remember { mutableStateOf(false) }
+    val strings = LocalAppStrings.current
+    val isArabic = LocalIsArabic.current
 
+    RtlContentBlock(isArabic = isArabic) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Delete Duplicate Barcodes") },
+        title = {
+            RtlContentBlock(isArabic = isArabic) {
+                Text(strings.deleteDuplicateBarcodes, modifier = Modifier.fillMaxWidth())
+            }
+        },
         text = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = if (duplicateItems.isEmpty()) {
-                        "There are 0 duplicate barcodes in your catalog."
-                    } else {
-                        "There are ${duplicateItems.size} duplicate barcode(s) in your catalog."
-                    },
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+            RtlContentBlock(isArabic = isArabic) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = formatDuplicateBarcodesCountBody(isArabic, duplicateItems.size),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
 
-                if (duplicateItems.isNotEmpty()) {
-                    OutlinedButton(
-                        onClick = { showDuplicatesList = !showDuplicatesList },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("view_duplicates_button")
-                    ) {
-                        Text(
-                            text = if (showDuplicatesList) {
-                                "Hide Duplicates (${duplicateItems.size})"
-                            } else {
-                                "View Duplicates (${duplicateItems.size})"
-                            }
-                        )
-                    }
-
-                    if (showDuplicatesList) {
-                        LazyColumn(
+                    if (duplicateItems.isNotEmpty()) {
+                        OutlinedButton(
+                            onClick = { showDuplicatesList = !showDuplicatesList },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = 220.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .padding(8.dp)
-                                .testTag("duplicates_list_container"),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                .testTag("view_duplicates_button")
                         ) {
-                            items(duplicateItems, key = { it.id }) { dupItem ->
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(MaterialTheme.colorScheme.surface)
-                                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                                ) {
-                                    Text(
-                                        text = dupItem.name,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = dupItem.barcode,
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
+                            Text(
+                                text = if (showDuplicatesList) {
+                                    "${strings.hideDuplicates} (${isolateLtr(duplicateItems.size.toString())})"
+                                } else {
+                                    "${strings.viewDuplicates} (${isolateLtr(duplicateItems.size.toString())})"
+                                }
+                            )
+                        }
+
+                        if (showDuplicatesList) {
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 220.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .padding(8.dp)
+                                    .testTag("duplicates_list_container"),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                items(duplicateItems, key = { it.id }) { dupItem ->
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(MaterialTheme.colorScheme.surface)
+                                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                                    ) {
+                                        Text(
+                                            text = dupItem.name,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = dupItem.barcode,
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                textDirection = TextDirection.Ltr
+                                            ),
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1117,25 +1145,26 @@ fun ConfirmDeleteDuplicatesDialog(
                     ),
                     modifier = Modifier.testTag("confirm_delete_duplicates_button")
                 ) {
-                    Text("Delete (${duplicateItems.size})")
+                    Text("${strings.delete} (${isolateLtr(duplicateItems.size.toString())})")
                 }
             } else {
                 Button(
                     onClick = onDismiss,
                     modifier = Modifier.testTag("confirm_delete_duplicates_button")
                 ) {
-                    Text("OK")
+                    Text(strings.ok)
                 }
             }
         },
         dismissButton = {
             if (duplicateItems.isNotEmpty()) {
                 TextButton(onClick = onDismiss) {
-                    Text("Cancel")
+                    Text(strings.cancel)
                 }
             }
         }
     )
+    }
 }
 
 @Composable

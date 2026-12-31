@@ -101,7 +101,7 @@ fun CatalogListItemCard(
     }
 
     val colorScheme = MaterialTheme.colorScheme
-    val cardBorderColor = if (isSelected) colorScheme.primary else colorScheme.outline
+    val cardBorderColor = if (isSelected) colorScheme.primary else colorScheme.outlineVariant
     val cardBgColor = if (isSelected) {
         lerp(colorScheme.surface, colorScheme.primaryContainer, 0.55f)
     } else {
@@ -171,13 +171,13 @@ fun CatalogListItemCard(
 
             // Numerical barcode string on the top left, with category label underneath if assigned
             Column(
-                modifier = Modifier.align(Alignment.Top),
+                modifier = Modifier.align(if (item.category.isNotBlank()) Alignment.Top else Alignment.CenterVertically),
                 horizontalAlignment = Alignment.Start
             ) {
                 Surface(
                     shape = RoundedCornerShape(8.dp),
                     color = colorScheme.primaryContainer,
-                    border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                    border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.45f)),
                     modifier = Modifier
                         .combinedClickable(
                             onClick = onClick,
@@ -203,7 +203,7 @@ fun CatalogListItemCard(
                     Surface(
                         shape = RoundedCornerShape(6.dp),
                         color = colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.45f)),
                         modifier = Modifier.testTag("item_category_label_${item.barcode}")
                     ) {
                         Text(
@@ -242,7 +242,7 @@ fun CatalogListItemCard(
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = colorScheme.surfaceContainerHigh,
-                border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.45f)),
                 modifier = Modifier
                     .size(56.dp)
                     .testTag("catalog_item_thumbnail_${item.barcode}")

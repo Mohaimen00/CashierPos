@@ -152,6 +152,16 @@ import com.example.mesh.UnifiedSyncAppliedItemChange
 import com.example.mesh.UnifiedSyncFieldSelection
 import com.example.mesh.UnifiedSyncItemCandidate
 import com.example.mesh.UnifiedSyncOffer
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.i18n.LocalIsArabic
+import com.example.ui.i18n.RtlContentBlock
+import com.example.ui.i18n.formatFromSender
+import com.example.ui.i18n.formatProgressOf
+import com.example.ui.i18n.formatSaveNewCount
+import com.example.ui.i18n.formatSelectedOfTotal
+import com.example.ui.i18n.formatSendToPeer
+import com.example.ui.i18n.formatSwipeThroughRegisters
+import com.example.ui.i18n.isolateLtr
 import com.example.ui.managers.BeamTrayState
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.util.HighContrastBarcodeCard
@@ -222,35 +232,44 @@ fun AnimatedBeamLogo(
             Offset(3f * sx, 9.5f * sy)
         )
 
+        val centerRadius = 4.5f * s * centerScale.value
+        val outerRadius = 3.0f * s
+
         if (connectionProgress > 0.01f) {
-            val lineColor = tint.copy(alpha = tint.alpha * (connectionProgress * 2.5f).coerceIn(0f, 1f))
+            val lineColor = tint.copy(alpha = tint.alpha * connectionProgress.coerceIn(0f, 1f))
             val strokePx = 1.5f * s
-            val startFrac = 0.42f
-            val endFrac = startFrac + (1f - startFrac) * connectionProgress
             for (dot in outerDots) {
-                val endX = center.x + (dot.x - center.x) * endFrac
-                val endY = center.y + (dot.y - center.y) * endFrac
-                drawLine(
-                    color = lineColor,
-                    start = center,
-                    end = Offset(endX, endY),
-                    strokeWidth = strokePx,
-                    cap = StrokeCap.Round
-                )
+                val dx = dot.x - center.x
+                val dy = dot.y - center.y
+                val dist = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(1f)
+                val ux = dx / dist
+                val uy = dy / dist
+                val startOffset = centerRadius
+                val maxEndOffset = (dist - outerRadius).coerceAtLeast(startOffset)
+                val currentEndOffset = startOffset + (maxEndOffset - startOffset) * connectionProgress
+                if (currentEndOffset > startOffset + 0.25f) {
+                    drawLine(
+                        color = lineColor,
+                        start = Offset(center.x + ux * startOffset, center.y + uy * startOffset),
+                        end = Offset(center.x + ux * currentEndOffset, center.y + uy * currentEndOffset),
+                        strokeWidth = strokePx,
+                        cap = StrokeCap.Butt
+                    )
+                }
             }
         }
 
         for (dot in outerDots) {
             drawCircle(
                 color = tint,
-                radius = 3.0f * s,
+                radius = outerRadius,
                 center = dot
             )
         }
 
         drawCircle(
             color = tint,
-            radius = 4.5f * s * centerScale.value,
+            radius = centerRadius,
             center = center
         )
     }
@@ -398,20 +417,33 @@ fun ConnectedPeersModal(
                                 modifier = Modifier.size(24.dp)
                             )
                         }
-                        Column {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = if (LocalIsArabic.current) 8.dp else 0.dp),
+                            horizontalAlignment = if (LocalIsArabic.current) Alignment.End else Alignment.Start
+                        ) {
                             Text(
-                                text = "Offline P2P Mesh",
+                                text = LocalAppStrings.current.offlineP2pMesh,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = if (isMeshEnabled) "P2P Cluster Active" else "Mesh Disabled (Enable in Settings or hold Mesh icon)",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isMeshEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = if (LocalIsArabic.current) TextAlign.End else TextAlign.Start,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth()
                             )
+                            if (isMeshEnabled) {
+                                Text(
+                                    text = LocalAppStrings.current.p2pClusterActive,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    textAlign = if (LocalIsArabic.current) TextAlign.End else TextAlign.Start,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                         }
                     }
 
@@ -489,7 +521,7 @@ fun ConnectedPeersModal(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Discovered Registers (${connectedPeers.size})",
+                        text = "${LocalAppStrings.current.discoveredRegisters} (${isolateLtr(connectedPeers.size.toString())})",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -506,7 +538,7 @@ fun ConnectedPeersModal(
                                     .background(Color(0xFF4CAF50))
                             )
                             Text(
-                                text = "Live",
+                                text = LocalAppStrings.current.liveLabel,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFF4CAF50),
                                 fontWeight = FontWeight.Bold
@@ -526,12 +558,6 @@ fun ConnectedPeersModal(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = "Offline Beam is currently turned off.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
                         Button(
                             onClick = onEnableMesh,
                             shape = RoundedCornerShape(10.dp),
@@ -550,7 +576,7 @@ fun ConnectedPeersModal(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Turn On Offline Beam",
+                                text = LocalAppStrings.current.turnOnOfflineBeam,
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -575,7 +601,7 @@ fun ConnectedPeersModal(
                                 modifier = Modifier.size(24.dp)
                             )
                             Text(
-                                text = "Searching for nearby registers…\nMake sure other devices also have Mesh enabled.",
+                                text = LocalAppStrings.current.searchingNearbyRegisters,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
@@ -592,7 +618,7 @@ fun ConnectedPeersModal(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "${selectedPeerEndpoints.size} of ${connectedPeers.size} selected",
+                            text = formatSelectedOfTotal(LocalIsArabic.current, selectedPeerEndpoints.size, connectedPeers.size),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Medium
@@ -606,7 +632,7 @@ fun ConnectedPeersModal(
                                     .testTag("select_all_peers_button")
                             ) {
                                 Text(
-                                    text = "Select All",
+                                    text = LocalAppStrings.current.selectAll,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -620,7 +646,7 @@ fun ConnectedPeersModal(
                                         .testTag("clear_peer_selection_button")
                                 ) {
                                     Text(
-                                        text = "Clear",
+                                        text = LocalAppStrings.current.clearAction,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -726,7 +752,7 @@ fun ConnectedPeersModal(
 
                     if (canScrollPeers) {
                         Text(
-                            text = "Swipe to scroll through all ${connectedPeers.size} registers",
+                            text = formatSwipeThroughRegisters(LocalIsArabic.current, connectedPeers.size),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
@@ -780,7 +806,7 @@ fun ConnectedPeersModal(
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Text(
-                                    text = "Quick Beam",
+                                    text = LocalAppStrings.current.quickBeam,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface
@@ -799,6 +825,7 @@ fun ConnectedPeersModal(
                             enter = expandVertically() + fadeIn(),
                             exit = shrinkVertically() + fadeOut()
                         ) {
+                            RtlContentBlock {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -809,7 +836,7 @@ fun ConnectedPeersModal(
                                 OutlinedTextField(
                                     value = customBarcodeInput,
                                     onValueChange = { customBarcodeInput = normalizeToWesternDigits(it) },
-                                    placeholder = { Text("Barcode", style = MaterialTheme.typography.labelSmall) },
+                                    placeholder = { Text(LocalAppStrings.current.fieldBarcode, style = MaterialTheme.typography.labelSmall) },
                                     leadingIcon = {
                                         Icon(
                                             imageVector = Icons.Default.QrCode,
@@ -858,7 +885,7 @@ fun ConnectedPeersModal(
                                 OutlinedTextField(
                                     value = customTextInput,
                                     onValueChange = { customTextInput = normalizeToWesternDigits(it) },
-                                    placeholder = { Text("Text / Message", style = MaterialTheme.typography.labelSmall) },
+                                    placeholder = { Text(LocalAppStrings.current.textOrMessage, style = MaterialTheme.typography.labelSmall) },
                                     leadingIcon = {
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Filled.StickyNote2,
@@ -939,7 +966,7 @@ fun ConnectedPeersModal(
                                                     modifier = Modifier.size(15.dp)
                                                 )
                                                 Text(
-                                                    text = "View-Only",
+                                                    text = LocalAppStrings.current.viewOnly,
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = MaterialTheme.colorScheme.onSurface
@@ -1013,6 +1040,7 @@ fun ConnectedPeersModal(
                                     )
                                 }
                             }
+                            }
                         }
                     }
 
@@ -1052,7 +1080,7 @@ fun ConnectedPeersModal(
                                             modifier = Modifier.size(15.dp)
                                         )
                                         Text(
-                                            text = "Beam Tray (${beamTrayState.items.size})",
+                                            text = "${LocalAppStrings.current.beamTray} (${isolateLtr(beamTrayState.items.size.toString())})",
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onSurface
@@ -1070,7 +1098,7 @@ fun ConnectedPeersModal(
                                                 .testTag("clear_beam_tray_button")
                                         ) {
                                             Text(
-                                                text = "Clear",
+                                                text = LocalAppStrings.current.clearAction,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = MaterialTheme.colorScheme.error
@@ -1234,7 +1262,7 @@ fun ConnectedPeersModal(
                                                         modifier = Modifier.size(15.dp)
                                                     )
                                                     Text(
-                                                        text = "View-Only",
+                                                        text = LocalAppStrings.current.viewOnly,
                                                         style = MaterialTheme.typography.labelSmall,
                                                         fontWeight = FontWeight.SemiBold,
                                                         color = MaterialTheme.colorScheme.onSurface
@@ -1262,12 +1290,19 @@ fun ConnectedPeersModal(
                                         selectedPeerEndpoints.size
                                     }
                                     val isSubset = selectedPeerEndpoints.isNotEmpty() && selectedPeerEndpoints.size < connectedPeers.size
+                                    val isArabicTray = LocalIsArabic.current
                                     val trayButtonLabel = when {
                                         beamTrayState.isTransmitting ->
-                                            "Awaiting Confirmation (${beamTrayState.confirmedDeliveriesCount}/${beamTrayState.totalExpectedDeliveriesCount})"
-                                        connectedPeers.isEmpty() -> "No Registers Connected"
-                                        isSubset -> "Beam Tray Now ($targetCount Register${if (targetCount == 1) "" else "s"})"
-                                        else -> "Beam Tray Now ($targetCount Register${if (targetCount == 1) "" else "s"})"
+                                            if (isArabicTray) "بانتظار التأكيد (${isolateLtr("${beamTrayState.confirmedDeliveriesCount}/${beamTrayState.totalExpectedDeliveriesCount}")})"
+                                            else "Awaiting Confirmation (${beamTrayState.confirmedDeliveriesCount}/${beamTrayState.totalExpectedDeliveriesCount})"
+                                        connectedPeers.isEmpty() ->
+                                            if (isArabicTray) "لا توجد أجهزة متصلة" else "No Registers Connected"
+                                        isSubset ->
+                                            if (isArabicTray) "إرسال الصينية (${isolateLtr(targetCount.toString())})"
+                                            else "Beam Tray Now ($targetCount Register${if (targetCount == 1) "" else "s"})"
+                                        else ->
+                                            if (isArabicTray) "إرسال الصينية (${isolateLtr(targetCount.toString())})"
+                                            else "Beam Tray Now ($targetCount Register${if (targetCount == 1) "" else "s"})"
                                     }
 
                                     Row(
@@ -1295,7 +1330,7 @@ fun ConnectedPeersModal(
                                             )
                                             Spacer(modifier = Modifier.width(5.dp))
                                             Text(
-                                                text = "Show",
+                                                text = LocalAppStrings.current.showAction,
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = MaterialTheme.colorScheme.primary,
@@ -1356,7 +1391,7 @@ fun ConnectedPeersModal(
                         .height(34.dp)
                         .testTag("done_connected_peers_button")
                 ) {
-                    Text("Done", style = MaterialTheme.typography.labelMedium)
+                    Text(LocalAppStrings.current.done, style = MaterialTheme.typography.labelMedium)
                 }
             }
         }
@@ -1446,7 +1481,7 @@ private fun BeamTrayShowcaseModal(
                         exit = fadeOut()
                     ) {
                         Text(
-                            text = "Hold X to close",
+                            text = LocalAppStrings.current.holdXToClose,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1560,7 +1595,7 @@ private fun BeamTrayShowcaseModal(
 
                         // 2. Item Name (matching normal item preview style)
                         Text(
-                            text = pageItem.name.ifBlank { "Untitled Item" },
+                            text = pageItem.name.ifBlank { LocalAppStrings.current.untitledItem },
                             style = MaterialTheme.typography.titleMedium.copy(
                                 textDirection = TextDirection.ContentOrRtl
                             ),
@@ -1666,63 +1701,76 @@ fun RenameDeviceDialog(
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = "Register Name",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                RtlContentBlock {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = LocalAppStrings.current.registerName,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = LocalAppStrings.current.renameRegisterHint,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 val trimmedName = newName.trim()
                 val isValidName = trimmedName.length in
                     com.example.mesh.NearbyMeshManager.MIN_DEVICE_NAME_LENGTH..com.example.mesh.NearbyMeshManager.MAX_DEVICE_NAME_LENGTH
-                Text(
-                    text = "Enter a name to identify this register on the mesh (3 to 12 characters, e.g. Counter 1).",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                OutlinedTextField(
-                    value = newName,
-                    onValueChange = { raw ->
-                        val normalized = normalizeToWesternDigits(raw)
-                        if (normalized.length <= com.example.mesh.NearbyMeshManager.MAX_DEVICE_NAME_LENGTH) {
-                            newName = normalized
-                        }
-                    },
-                    label = { Text("Device Name") },
-                    singleLine = true,
-                    isError = trimmedName.isNotEmpty() && !isValidName,
-                    supportingText = {
-                        Text(
-                            text = if (!isValidName) {
-                                "Name must be 3 to 12 characters (${trimmedName.length}/12)"
-                            } else {
-                                "${trimmedName.length}/12 characters"
+                RtlContentBlock {
+                    OutlinedTextField(
+                        value = newName,
+                        onValueChange = { raw ->
+                            val normalized = normalizeToWesternDigits(raw)
+                            if (normalized.length <= com.example.mesh.NearbyMeshManager.MAX_DEVICE_NAME_LENGTH) {
+                                newName = normalized
                             }
-                        )
-                    },
-                    textStyle = LocalTextStyle.current.copy(
-                        textDirection = TextDirection.ContentOrRtl
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .wrapContentHeight()
-                        .testTag("device_name_input")
-                )
+                        },
+                        label = { Text(LocalAppStrings.current.deviceNameLabel) },
+                        singleLine = true,
+                        isError = trimmedName.isNotEmpty() && !isValidName,
+                        supportingText = {
+                            Text(
+                                text = if (!isValidName) {
+                                    if (LocalIsArabic.current) "يجب أن يكون الاسم من 3 إلى 12 حرفاً (${isolateLtr("${trimmedName.length}/12")})"
+                                    else "Name must be 3 to 12 characters (${trimmedName.length}/12)"
+                                } else {
+                                    if (LocalIsArabic.current) "${isolateLtr("${trimmedName.length}/12")} حرف"
+                                    else "${trimmedName.length}/12 characters"
+                                }
+                            )
+                        },
+                        textStyle = LocalTextStyle.current.copy(
+                            textDirection = TextDirection.ContentOrRtl
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .wrapContentHeight()
+                            .testTag("device_name_input")
+                    )
+                }
+                RtlContentBlock(isArabic = LocalIsArabic.current) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
                 ) {
                     TextButton(onClick = onDismiss) {
-                        Text("Cancel")
+                        Text(LocalAppStrings.current.cancel)
                     }
                     Button(
                         onClick = { if (isValidName) onConfirm(trimmedName) },
                         enabled = isValidName,
                         modifier = Modifier.testTag("save_device_name_button")
                     ) {
-                        Text("Save")
+                        Text(LocalAppStrings.current.save)
                     }
+                }
                 }
             }
         }
@@ -1776,28 +1824,35 @@ fun BeamItemModal(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Sensors,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Text(
-                            text = "Beam Barcode",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                    RtlContentBlock(isArabic = LocalIsArabic.current) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = if (LocalIsArabic.current) 8.dp else 0.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.Start)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Sensors,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Text(
+                                text = LocalAppStrings.current.beamBarcode,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                     IconButton(
                         onClick = onDismiss,
                         modifier = Modifier.testTag("close_beam_item_button")
                     ) {
-                        Icon(Icons.Default.Close, contentDescription = "Close")
+                        Icon(Icons.Default.Close, contentDescription = LocalAppStrings.current.close)
                     }
                 }
 
@@ -1898,7 +1953,7 @@ fun BeamItemModal(
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Text(
-                                    text = "View-Only",
+                                    text = LocalAppStrings.current.viewOnly,
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface
@@ -1931,7 +1986,7 @@ fun BeamItemModal(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = "Mesh Network is currently turned off.",
+                            text = LocalAppStrings.current.meshTurnedOff,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1941,7 +1996,7 @@ fun BeamItemModal(
                         ) {
                             Icon(Icons.Default.Hub, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Turn On Mesh")
+                            Text(LocalAppStrings.current.turnOnMesh)
                         }
                     }
                 } else if (connectedPeers.isEmpty()) {
@@ -1954,13 +2009,13 @@ fun BeamItemModal(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "No registers connected to beam to yet.",
+                            text = LocalAppStrings.current.noRegistersConnected,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Bring another device running the Cashier POS app nearby with Mesh enabled.",
+                            text = LocalAppStrings.current.bringAnotherDeviceHint,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -1968,7 +2023,7 @@ fun BeamItemModal(
                     }
                 } else {
                     Text(
-                        text = "Select Destination Register:",
+                        text = LocalAppStrings.current.selectDestinationRegister,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1992,7 +2047,7 @@ fun BeamItemModal(
                         Icon(Icons.Default.NearMe, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Broadcast to All (${connectedPeers.size})",
+                            text = "${LocalAppStrings.current.broadcastToAll} (${isolateLtr(connectedPeers.size.toString())})",
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -2035,7 +2090,7 @@ fun BeamItemModal(
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Text(
-                                            text = "Send to ${peer.value}",
+                                            text = formatSendToPeer(LocalIsArabic.current, peer.value),
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.Medium
                                         )
@@ -2195,8 +2250,8 @@ fun IncomingBarcodeReviewDialog(
                                         modifier = Modifier.testTag("incoming_beam_counter_badge")
                                     ) {
                                         Text(
-                                            text = "${currentIndex + 1} of ${payloads.size}",
-                                            fontFamily = JetBrainsMonoFontFamily,
+                                            text = formatProgressOf(LocalIsArabic.current, currentIndex + 1, payloads.size),
+                                            fontFamily = if (LocalIsArabic.current) null else JetBrainsMonoFontFamily,
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -2206,7 +2261,7 @@ fun IncomingBarcodeReviewDialog(
                                 }
                             }
                             Text(
-                                text = "From: ${currentPayload.senderDeviceName.ifBlank { "Peer Register" }}",
+                                text = formatFromSender(LocalIsArabic.current, currentPayload.senderDeviceName.ifBlank { LocalAppStrings.current.peerRegister }),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.SemiBold
@@ -2264,7 +2319,7 @@ fun IncomingBarcodeReviewDialog(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
-                                        text = "View-Only Beam • Saving & Screenshots Disabled",
+                                        text = LocalAppStrings.current.viewOnlyBanner,
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -2310,7 +2365,7 @@ fun IncomingBarcodeReviewDialog(
                                         modifier = Modifier.testTag("incoming_already_exists_badge")
                                     ) {
                                         Text(
-                                            text = "Already in Catalog",
+                                            text = LocalAppStrings.current.alreadyInCatalog,
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -2403,6 +2458,7 @@ fun IncomingBarcodeReviewDialog(
                 Spacer(modifier = Modifier.height(14.dp))
 
                 // Action Buttons
+                RtlContentBlock(isArabic = LocalIsArabic.current) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2416,7 +2472,7 @@ fun IncomingBarcodeReviewDialog(
                             .wrapContentHeight()
                             .testTag("dismiss_incoming_barcode_button")
                     ) {
-                        Text("Close")
+                        Text(LocalAppStrings.current.close)
                     }
 
                     if (anySaveableBarcode) {
@@ -2438,7 +2494,7 @@ fun IncomingBarcodeReviewDialog(
                                 Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = if (payloads.size > 1) "Save New ($newCount)" else "Save to Catalog",
+                                    text = if (payloads.size > 1) formatSaveNewCount(LocalIsArabic.current, newCount) else LocalAppStrings.current.saveToCatalog,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -2453,13 +2509,14 @@ fun IncomingBarcodeReviewDialog(
                                     .testTag("accept_incoming_barcode_button")
                             ) {
                                 Text(
-                                    text = if (payloads.size > 1) "All in Catalog" else "Already in Catalog",
+                                    text = if (payloads.size > 1) LocalAppStrings.current.allInCatalog else LocalAppStrings.current.alreadyInCatalog,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
                     }
+                }
                 }
             }
         }
@@ -2534,10 +2591,16 @@ fun ReceivedBeamHistoryModal(
                             )
                         }
                         Text(
-                            text = "Received History",
+                            text = LocalAppStrings.current.receivedHistory,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = if (LocalIsArabic.current) TextAlign.End else TextAlign.Start,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = if (LocalIsArabic.current) 8.dp else 0.dp)
                         )
                     }
 
@@ -2551,7 +2614,7 @@ fun ReceivedBeamHistoryModal(
                                 modifier = Modifier.testTag("clear_received_history_button")
                             ) {
                                 Text(
-                                    text = "Clear",
+                                    text = LocalAppStrings.current.clearAction,
                                     color = MaterialTheme.colorScheme.error,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -2590,13 +2653,13 @@ fun ReceivedBeamHistoryModal(
                                 modifier = Modifier.size(38.dp)
                             )
                             Text(
-                                text = "No received beams yet",
+                                text = LocalAppStrings.current.noReceivedBeamsYet,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Barcodes and notes beamed from other registers will be saved here automatically.",
+                                text = LocalAppStrings.current.receivedBeamsEmptyHint,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
@@ -2651,7 +2714,7 @@ fun ReceivedBeamHistoryModal(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
                                             Text(
-                                                text = entry.senderDeviceName.ifBlank { "Peer Register" },
+                                                text = entry.senderDeviceName.ifBlank { LocalAppStrings.current.peerRegister },
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.primary
@@ -2740,7 +2803,7 @@ fun ReceivedBeamHistoryModal(
                         .wrapContentHeight()
                         .testTag("back_to_mesh_bottom_button")
                 ) {
-                    Text("Back to Mesh")
+                    Text(LocalAppStrings.current.backToMesh)
                 }
             }
         }

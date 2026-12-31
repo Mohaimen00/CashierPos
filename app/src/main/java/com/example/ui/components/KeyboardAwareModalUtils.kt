@@ -144,7 +144,7 @@ fun DismissOnScreenOffOrStopEffect(onDismiss: () -> Unit) {
  */
 @Composable
 fun standardM3SwitchColors(): SwitchColors = SwitchDefaults.colors(
-    checkedThumbColor = Color.White,
+    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
     checkedTrackColor = MaterialTheme.colorScheme.primary,
     checkedBorderColor = MaterialTheme.colorScheme.primary,
     checkedIconColor = MaterialTheme.colorScheme.primary,

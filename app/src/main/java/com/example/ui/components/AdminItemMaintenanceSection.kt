@@ -48,7 +48,6 @@ import androidx.compose.material.icons.filled.ImageSearch
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Sync
@@ -88,6 +87,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -101,6 +101,12 @@ import com.example.mesh.AdminMaintenanceCommand
 import com.example.mesh.KnownMeshPeer
 import com.example.mesh.MaintenanceCommandType
 import com.example.mesh.PeerAckRecord
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.i18n.LocalIsArabic
+import com.example.ui.i18n.RtlContentBlock
+import com.example.ui.i18n.formatDismissCallBody
+import com.example.ui.i18n.formatItemsFoundCount
+import com.example.ui.i18n.isolateLtr
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.util.BarcodeDecoderUtil
 import com.example.util.ScanSoundPlayer
@@ -134,6 +140,8 @@ fun AdminItemMaintenanceSection(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val strings = LocalAppStrings.current
+    val isArabic = LocalIsArabic.current
 
     // Active sub-tool tab: 0 = Delete Command, 1 = Edit / Overwrite Command
     var activeTab by remember(initialTargetBarcode) {
@@ -223,17 +231,17 @@ fun AdminItemMaintenanceSection(
                     } else {
                         ScanSoundPlayer.playActionError()
                         if (target == "DELETE") {
-                            deleteInputError = "No barcode found in the selected image"
+                            deleteInputError = strings.noBarcodeInImage
                         } else {
-                            overwriteInputError = "No barcode found in the selected image"
+                            overwriteInputError = strings.noBarcodeInImage
                         }
                     }
                 } else {
                     ScanSoundPlayer.playActionError()
                     if (target == "DELETE") {
-                        deleteInputError = "Could not load the selected image"
+                        deleteInputError = strings.couldNotLoadImage
                     } else {
-                        overwriteInputError = "Could not load the selected image"
+                        overwriteInputError = strings.couldNotLoadImage
                     }
                 }
             }
@@ -273,7 +281,7 @@ fun AdminItemMaintenanceSection(
                     modifier = Modifier.size(20.dp)
                 )
                 Text(
-                    text = "Item Maintenance",
+                    text = strings.itemMaintenance,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -325,7 +333,7 @@ fun AdminItemMaintenanceSection(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Delete Item",
+                            text = strings.deleteItemTab,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (isDeleteSelected) FontWeight.Bold else FontWeight.Medium,
                             color = if (isDeleteSelected) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant
@@ -366,7 +374,7 @@ fun AdminItemMaintenanceSection(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Edit / Overwrite",
+                            text = strings.editOverwriteTab,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (isOverwriteSelected) FontWeight.Bold else FontWeight.Medium,
                             color = if (isOverwriteSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
@@ -380,6 +388,7 @@ fun AdminItemMaintenanceSection(
             // Sub-Form Content
             if (activeTab == 0) {
                 // DELETE FORM
+                RtlContentBlock(isArabic = isArabic) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -388,12 +397,15 @@ fun AdminItemMaintenanceSection(
                         .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
                         .padding(10.dp)
                 ) {
-                    Text(
-                        text = "Target Barcode to Delete",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    RtlContentBlock(isArabic = isArabic) {
+                        Text(
+                            text = strings.targetBarcodeToDelete,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
 
                     Spacer(modifier = Modifier.height(4.dp))
 
@@ -403,7 +415,7 @@ fun AdminItemMaintenanceSection(
                             deleteTargetBarcode = normalizeToWesternDigits(it)
                             deleteInputError = null
                         },
-                        placeholder = { Text("Enter barcode") },
+                        placeholder = { Text(strings.enterBarcodePlaceholder) },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -441,7 +453,7 @@ fun AdminItemMaintenanceSection(
                                     modifier = Modifier.size(32.dp).testTag("delete_barcode_scan_btn")
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.QrCodeScanner,
+                                        imageVector = BarcodeScannerIcon,
                                         contentDescription = "Scan",
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(16.dp)
@@ -514,7 +526,7 @@ fun AdminItemMaintenanceSection(
                             modifier = Modifier.testTag("item_maintenance_delete_apply_locally_checkbox")
                         )
                         Text(
-                            text = "Also apply on this register",
+                            text = strings.alsoApplyOnThisRegister,
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurface
@@ -528,7 +540,7 @@ fun AdminItemMaintenanceSection(
                             val clean = deleteTargetBarcode.trim()
                             if (clean.isEmpty()) {
                                 ScanSoundPlayer.playActionError()
-                                deleteInputError = "Please enter, scan, or select a barcode to delete"
+                                deleteInputError = strings.enterOrScanBarcodeError
                                 return@Button
                             }
                             onIssueDeleteCommand(clean, applyLocally)
@@ -554,11 +566,13 @@ fun AdminItemMaintenanceSection(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Issue Delete Call", fontWeight = FontWeight.Bold)
+                        Text(strings.issueDeleteCall, fontWeight = FontWeight.Bold)
                     }
+                }
                 }
             } else {
                 // UNIFIED EDIT / OVERWRITE FORM
+                RtlContentBlock(isArabic = isArabic) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -568,12 +582,15 @@ fun AdminItemMaintenanceSection(
                         .padding(10.dp)
                 ) {
                     // Target Item: Current Barcode
-                    Text(
-                        text = "Current Barcode (Target Item)",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    RtlContentBlock(isArabic = isArabic) {
+                        Text(
+                            text = strings.currentBarcodeTargetItem,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
 
                     Spacer(modifier = Modifier.height(4.dp))
 
@@ -583,7 +600,7 @@ fun AdminItemMaintenanceSection(
                             overwriteOldBarcode = normalizeToWesternDigits(it)
                             overwriteInputError = null
                         },
-                        placeholder = { Text("Enter barcode", maxLines = 1) },
+                        placeholder = { Text(strings.enterBarcodePlaceholder, maxLines = 1) },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -619,7 +636,7 @@ fun AdminItemMaintenanceSection(
                                     modifier = Modifier.size(32.dp).testTag("overwrite_old_scan_btn")
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.QrCodeScanner,
+                                        imageVector = BarcodeScannerIcon,
                                         contentDescription = "Scan",
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(16.dp)
@@ -700,12 +717,15 @@ fun AdminItemMaintenanceSection(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    Text(
-                        text = "Select Fields to Overwrite",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    RtlContentBlock(isArabic = isArabic) {
+                        Text(
+                            text = strings.selectFieldsToOverwrite,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
 
                     Spacer(modifier = Modifier.height(6.dp))
 
@@ -771,13 +791,13 @@ fun AdminItemMaintenanceSection(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         OverwriteFieldChip(
-                            label = "Barcode",
+                            label = strings.fieldBarcode,
                             selected = editBarcodeEnabled,
                             tag = "overwrite_field_chip_barcode"
                         ) { editBarcodeEnabled = !editBarcodeEnabled }
 
                         OverwriteFieldChip(
-                            label = "Name",
+                            label = strings.fieldName,
                             selected = editNameEnabled,
                             tag = "overwrite_field_chip_name"
                         ) {
@@ -789,7 +809,7 @@ fun AdminItemMaintenanceSection(
                         }
 
                         OverwriteFieldChip(
-                            label = "Category",
+                            label = strings.category,
                             selected = editCategoryEnabled,
                             tag = "overwrite_field_chip_category"
                         ) {
@@ -801,7 +821,7 @@ fun AdminItemMaintenanceSection(
                         }
 
                         OverwriteFieldChip(
-                            label = "Price",
+                            label = strings.price,
                             selected = editPriceEnabled,
                             tag = "overwrite_field_chip_price"
                         ) {
@@ -813,7 +833,7 @@ fun AdminItemMaintenanceSection(
                         }
 
                         OverwriteFieldChip(
-                            label = "Note",
+                            label = strings.fieldNote,
                             selected = editNotesEnabled,
                             tag = "overwrite_field_chip_note"
                         ) {
@@ -828,12 +848,15 @@ fun AdminItemMaintenanceSection(
                     // Dynamic Inputs for Selected Fields
                     if (editBarcodeEnabled) {
                         Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = "New Barcode",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        RtlContentBlock(isArabic = isArabic) {
+                            Text(
+                                text = strings.newBarcode,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                         Spacer(modifier = Modifier.height(4.dp))
                         OutlinedTextField(
                             value = overwriteNewBarcode,
@@ -841,7 +864,7 @@ fun AdminItemMaintenanceSection(
                                 overwriteNewBarcode = normalizeToWesternDigits(it)
                                 overwriteInputError = null
                             },
-                            placeholder = { Text("Enter new barcode") },
+                            placeholder = { Text(strings.enterNewBarcodePlaceholder) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier
@@ -878,7 +901,7 @@ fun AdminItemMaintenanceSection(
                                         modifier = Modifier.size(32.dp).testTag("overwrite_new_scan_btn")
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.QrCodeScanner,
+                                            imageVector = BarcodeScannerIcon,
                                             contentDescription = "Scan",
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(16.dp)
@@ -917,12 +940,15 @@ fun AdminItemMaintenanceSection(
 
                     if (editNameEnabled) {
                         Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = "New Item Name",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        RtlContentBlock(isArabic = isArabic) {
+                            Text(
+                                text = strings.newItemName,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                         Spacer(modifier = Modifier.height(4.dp))
                         OutlinedTextField(
                             value = overwriteNewName,
@@ -930,7 +956,7 @@ fun AdminItemMaintenanceSection(
                                 overwriteNewName = normalizeToWesternDigits(it)
                                 overwriteInputError = null
                             },
-                            placeholder = { Text("Enter item name") },
+                            placeholder = { Text(strings.enterItemNamePlaceholder) },
                             singleLine = true,
                             textStyle = MaterialTheme.typography.bodyMedium.copy(
                                 textDirection = TextDirection.ContentOrRtl
@@ -943,12 +969,15 @@ fun AdminItemMaintenanceSection(
 
                     if (editCategoryEnabled) {
                         Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = "New Category",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        RtlContentBlock(isArabic = isArabic) {
+                            Text(
+                                text = strings.newCategory,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                         Spacer(modifier = Modifier.height(4.dp))
                         OutlinedTextField(
                             value = overwriteNewCategory,
@@ -956,7 +985,7 @@ fun AdminItemMaintenanceSection(
                                 overwriteNewCategory = it
                                 overwriteInputError = null
                             },
-                            placeholder = { Text("Type or pick category (blank clears)") },
+                            placeholder = { Text(strings.typeOrPickCategoryPlaceholder) },
                             singleLine = true,
                             textStyle = MaterialTheme.typography.bodyMedium.copy(
                                 textDirection = TextDirection.ContentOrRtl
@@ -1028,12 +1057,15 @@ fun AdminItemMaintenanceSection(
 
                     if (editPriceEnabled) {
                         Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = "New Price",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        RtlContentBlock(isArabic = isArabic) {
+                            Text(
+                                text = strings.newPrice,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                         Spacer(modifier = Modifier.height(4.dp))
                         OutlinedTextField(
                             value = overwriteNewPrice,
@@ -1043,7 +1075,7 @@ fun AdminItemMaintenanceSection(
                                 }
                                 overwriteInputError = null
                             },
-                            placeholder = { Text("Enter price (leave blank to clear)") },
+                            placeholder = { Text(strings.enterPriceBlankClears) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             textStyle = MaterialTheme.typography.bodyMedium.copy(
@@ -1073,12 +1105,15 @@ fun AdminItemMaintenanceSection(
 
                     if (editNotesEnabled) {
                         Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = "New Note",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        RtlContentBlock(isArabic = isArabic) {
+                            Text(
+                                text = strings.newNote,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                         Spacer(modifier = Modifier.height(4.dp))
                         OutlinedTextField(
                             value = overwriteNewNotes,
@@ -1086,7 +1121,7 @@ fun AdminItemMaintenanceSection(
                                 overwriteNewNotes = it
                                 overwriteInputError = null
                             },
-                            placeholder = { Text("Enter note (leave blank to clear)") },
+                            placeholder = { Text(strings.enterNoteBlankClears) },
                             minLines = 2,
                             maxLines = 4,
                             textStyle = MaterialTheme.typography.bodyMedium.copy(
@@ -1130,7 +1165,7 @@ fun AdminItemMaintenanceSection(
                             modifier = Modifier.testTag("item_maintenance_overwrite_apply_locally_checkbox")
                         )
                         Text(
-                            text = "Also apply on this register",
+                            text = strings.alsoApplyOnThisRegister,
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurface
@@ -1144,7 +1179,7 @@ fun AdminItemMaintenanceSection(
                             val cleanOld = overwriteOldBarcode.trim()
                             if (cleanOld.isEmpty()) {
                                 ScanSoundPlayer.playActionError()
-                                overwriteInputError = "Please enter, scan, or select the current barcode"
+                                overwriteInputError = strings.enterOrScanBarcodeError
                                 return@Button
                             }
                             val anySelected = editBarcodeEnabled ||
@@ -1227,8 +1262,9 @@ fun AdminItemMaintenanceSection(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Issue Edit Call", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        Text(strings.issueEditCall, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
+                }
                 }
             }
 
@@ -1261,7 +1297,7 @@ fun AdminItemMaintenanceSection(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Active Calls (${maintenanceCommands.size})",
+                    text = "${strings.activeCallsLabel} (${isolateLtr(maintenanceCommands.size.toString())})",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -1292,7 +1328,7 @@ fun AdminItemMaintenanceSection(
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
-                                text = "Clear Responded",
+                                text = strings.clearResponded,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -1312,12 +1348,14 @@ fun AdminItemMaintenanceSection(
                         .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp)),
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)
                 ) {
-                    Text(
-                        text = "No active maintenance calls queued. Commands issued above will appear here and sync to peers.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(12.dp)
-                    )
+                    RtlContentBlock(isArabic = isArabic) {
+                        Text(
+                            text = strings.noActiveCallsBody,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.fillMaxWidth().padding(12.dp)
+                        )
+                    }
                 }
             } else {
                 Column(
@@ -1390,12 +1428,12 @@ fun AdminItemMaintenanceSection(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.Close,
-                                                contentDescription = "Dismiss Call",
+                                                contentDescription = strings.dismissCall,
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.size(13.dp)
                                             )
                                             Text(
-                                                text = "Dismiss Call",
+                                                text = strings.dismissCall,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1433,7 +1471,7 @@ fun AdminItemMaintenanceSection(
                                                     color = MaterialTheme.colorScheme.surfaceContainerHigh
                                                 ) {
                                                     Text(
-                                                        text = "Target",
+                                                        text = strings.targetLabel,
                                                         style = MaterialTheme.typography.labelSmall,
                                                         fontWeight = FontWeight.SemiBold,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1470,7 +1508,7 @@ fun AdminItemMaintenanceSection(
                                                         modifier = Modifier.width(38.dp)
                                                     ) {
                                                         Text(
-                                                            text = "Old",
+                                                            text = strings.oldLabel,
                                                             style = MaterialTheme.typography.labelSmall,
                                                             fontWeight = FontWeight.SemiBold,
                                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1502,7 +1540,7 @@ fun AdminItemMaintenanceSection(
                                                         modifier = Modifier.width(38.dp)
                                                     ) {
                                                         Text(
-                                                            text = "New",
+                                                            text = strings.newLabel,
                                                             style = MaterialTheme.typography.labelSmall,
                                                             fontWeight = FontWeight.Bold,
                                                             color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -1679,6 +1717,7 @@ fun AdminItemMaintenanceSection(
             }
         }
 
+        RtlContentBlock(isArabic = isArabic) {
         AlertDialog(
             onDismissRequest = { selectedCommandIdForReceiversPopup = null },
             title = {
@@ -1706,20 +1745,21 @@ fun AdminItemMaintenanceSection(
                         )
                     }
                     Text(
-                        text = "Receivers (${selectedCommandForPopup.acknowledgedPeers.size})",
+                        text = "${strings.receiversLabel} (${isolateLtr(selectedCommandForPopup.acknowledgedPeers.size.toString())})",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
                 }
             },
             text = {
+                RtlContentBlock(isArabic = isArabic) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (appliedDoneList.isEmpty() && notFoundAckList.isEmpty() && pendingPeersList.isEmpty()) {
                         Text(
-                            text = "No registers have responded yet.",
+                            text = strings.noRegistersResponded,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1730,14 +1770,14 @@ fun AdminItemMaintenanceSection(
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = "Applied / Done (${appliedDoneList.size})",
+                                text = "${strings.appliedDoneLabel} (${isolateLtr(appliedDoneList.size.toString())})",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFF2E7D32)
                             )
                             if (appliedDoneList.isEmpty()) {
                                 Text(
-                                    text = "None yet",
+                                    text = strings.noneYet,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(start = 4.dp)
@@ -1780,7 +1820,7 @@ fun AdminItemMaintenanceSection(
                                                 )
                                             }
                                             Text(
-                                                text = "Done",
+                                                text = strings.done,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
                                                 color = Color(0xFF2E7D32)
@@ -1799,14 +1839,14 @@ fun AdminItemMaintenanceSection(
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = "Not Found / Pending (${notFoundAckList.size + pendingPeersList.size})",
+                                text = "${strings.notFoundPendingLabel} (${isolateLtr((notFoundAckList.size + pendingPeersList.size).toString())})",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             if (notFoundAckList.isEmpty() && pendingPeersList.isEmpty()) {
                                 Text(
-                                    text = "None",
+                                    text = strings.noneLabel,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(start = 4.dp)
@@ -1849,7 +1889,7 @@ fun AdminItemMaintenanceSection(
                                                 )
                                             }
                                             Text(
-                                                text = "Not Found",
+                                                text = strings.notFoundLabel,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
                                                 color = Color(0xFFE65100)
@@ -1895,7 +1935,7 @@ fun AdminItemMaintenanceSection(
                                                 )
                                             }
                                             Text(
-                                                text = "Pending",
+                                                text = strings.pendingLabel,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1907,38 +1947,48 @@ fun AdminItemMaintenanceSection(
                         }
                     }
                 }
+                }
             },
             confirmButton = {
                 TextButton(
                     onClick = { selectedCommandIdForReceiversPopup = null },
                     modifier = Modifier.testTag("close_receivers_popup_button")
                 ) {
-                    Text("Close")
+                    Text(strings.close)
                 }
             }
         )
+        }
     }
 
     // Overlay 1: Confirmation Dialog for Dismissing Maintenance Command
     val pendingCancel = commandPendingCancel
     if (pendingCancel != null) {
+        RtlContentBlock(isArabic = isArabic) {
         AlertDialog(
             onDismissRequest = { commandPendingCancel = null },
             title = {
-                Text(
-                    text = "Dismiss Maintenance Call?",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
+                RtlContentBlock(isArabic = isArabic) {
+                    Text(
+                        text = strings.dismissCallTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             },
             text = {
-                Text(
-                    text = "This stops broadcasting the maintenance call (${pendingCancel.targetBarcode}) to other registers. It does not undo changes already applied.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                RtlContentBlock(isArabic = isArabic) {
+                    Text(
+                        text = formatDismissCallBody(isArabic, pendingCancel.targetBarcode),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             },
             confirmButton = {
+                RtlContentBlock(isArabic = isArabic) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1950,7 +2000,7 @@ fun AdminItemMaintenanceSection(
                             .weight(1f)
                             .testTag("dismiss_cancel_command_button")
                     ) {
-                        Text("Keep Active", fontWeight = FontWeight.SemiBold)
+                        Text(strings.keepActive, fontWeight = FontWeight.SemiBold)
                     }
                     Button(
                         onClick = {
@@ -1966,12 +2016,14 @@ fun AdminItemMaintenanceSection(
                             .weight(1f)
                             .testTag("confirm_cancel_command_button")
                     ) {
-                        Text("Dismiss Call", fontWeight = FontWeight.Bold)
+                        Text(strings.dismissCall, fontWeight = FontWeight.Bold)
                     }
+                }
                 }
             },
             dismissButton = null
         )
+        }
     }
 
     // Overlay 2: Catalog Item Barcode Picker Dialog
@@ -2096,41 +2148,52 @@ fun CatalogBarcodePickerDialog(
                         text = title,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = if (LocalIsArabic.current) TextAlign.End else TextAlign.Start,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = if (LocalIsArabic.current) 8.dp else 0.dp)
                     )
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Close")
+                        Icon(Icons.Default.Close, contentDescription = LocalAppStrings.current.close)
                     }
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search...", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Default.Clear, contentDescription = "Clear")
+                RtlContentBlock {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text(LocalAppStrings.current.searchShortHint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(Icons.Default.Clear, contentDescription = LocalAppStrings.current.clearSearchDesc)
+                                }
                             }
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(searchFocusRequester)
-                        .testTag("catalog_picker_search_input"),
-                    singleLine = true
-                )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(searchFocusRequester)
+                            .testTag("catalog_picker_search_input"),
+                        singleLine = true
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                Text(
-                    text = "${filteredItems.size} item(s) found",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                RtlContentBlock {
+                    Text(
+                        text = formatItemsFoundCount(LocalIsArabic.current, filteredItems.size),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(6.dp))
 
@@ -2142,7 +2205,7 @@ fun CatalogBarcodePickerDialog(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = if (allItems.isEmpty()) "Catalog is empty" else "No matching items",
+                            text = if (allItems.isEmpty()) LocalAppStrings.current.catalogIsEmpty else LocalAppStrings.current.noMatchingItems,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -2175,7 +2238,7 @@ fun CatalogBarcodePickerDialog(
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = item.name.ifBlank { "Untitled Item" },
+                                            text = item.name.ifBlank { LocalAppStrings.current.untitledItem },
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onSurface,

@@ -12,8 +12,8 @@ android {
     applicationId = "io.github.mohaimen00.cashierpos"
     minSdk = 24
     targetSdk = 36
-    versionCode = 15
-    versionName = "2.7.7"
+    versionCode = 16
+    versionName = "3.0.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -58,6 +58,8 @@ android {
       }
     }
     debug {
+      applicationIdSuffix = ".debug"
+      versionNameSuffix = "-debug"
       if (customDebugKeystoreFile.exists()) {
         signingConfig = signingConfigs.getByName("debugConfig")
       }

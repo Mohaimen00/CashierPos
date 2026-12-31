@@ -220,6 +220,17 @@ import com.example.data.RecentlyDeletedItem
 import com.example.mesh.AdminMaintenanceCommand
 import com.example.mesh.KnownMeshPeer
 import com.example.mesh.NearbyMeshManager
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.i18n.LocalIsArabic
+import com.example.ui.i18n.RtlContentBlock
+import com.example.ui.i18n.formatConfirmCategoryAssignBody
+import com.example.ui.i18n.formatDeleteAndOverrideBody
+import com.example.ui.i18n.formatDeleteCategoryConfirm
+import com.example.ui.i18n.formatDeleteSelectedItemsConfirm
+import com.example.ui.i18n.formatImportBackupTitle
+import com.example.ui.i18n.formatIncludeScanStatsLabel
+import com.example.ui.i18n.formatItemsCount
+import com.example.ui.i18n.formatMoveItemsToCategoryTitle
 import com.example.ui.theme.AppThemePreset
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.util.BarcodeDecoderUtil
@@ -382,14 +393,26 @@ fun CategoryManagerModal(
     }
 
     var categoryPendingDelete by remember { mutableStateOf<CategoryEntity?>(null) }
+    val strings = LocalAppStrings.current
+    val isArabic = LocalIsArabic.current
 
     val catToDelete = categoryPendingDelete
     if (catToDelete != null) {
+        RtlContentBlock(isArabic = isArabic) {
         AlertDialog(
             onDismissRequest = { categoryPendingDelete = null },
-            title = { Text("Delete Category?") },
+            title = {
+                RtlContentBlock(isArabic = isArabic) {
+                    Text(strings.deleteCategoryTitle, modifier = Modifier.fillMaxWidth())
+                }
+            },
             text = {
-                Text("Are you sure you want to delete the category \"${catToDelete.name}\"?")
+                RtlContentBlock(isArabic = isArabic) {
+                    Text(
+                        formatDeleteCategoryConfirm(isArabic, catToDelete.name),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             },
             confirmButton = {
                 Button(
@@ -406,15 +429,16 @@ fun CategoryManagerModal(
                     ),
                     modifier = Modifier.testTag("confirm_delete_category_button")
                 ) {
-                    Text("Delete")
+                    Text(strings.delete)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { categoryPendingDelete = null }) {
-                    Text("Cancel")
+                    Text(strings.cancel)
                 }
             }
         )
+        }
     }
 
     BoxWithConstraints(
@@ -447,8 +471,8 @@ fun CategoryManagerModal(
                 ),
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            tonalElevation = 6.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.20f)),
+            tonalElevation = 0.dp,
             shadowElevation = 8.dp
         ) {
             AnimatedContent(
@@ -481,14 +505,20 @@ fun CategoryManagerModal(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Categories",
-                                style = MaterialTheme.typography.titleLarge
+                                text = strings.categories,
+                                style = MaterialTheme.typography.titleLarge,
+                                textAlign = if (isArabic) TextAlign.End else TextAlign.Start,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = if (isArabic) 8.dp else 0.dp)
                             )
                             IconButton(
                                 onClick = onDismiss,
                                 modifier = Modifier.testTag("close_category_manager_button")
                             ) {
-                                Icon(Icons.Default.Close, contentDescription = "Close")
+                                Icon(Icons.Default.Close, contentDescription = strings.close)
                             }
                         }
 
@@ -579,11 +609,13 @@ private fun CreateCategoryInputSection(
         derivedStateOf { newCategoryName.isNotBlank() }
     }
 
+    val strings = LocalAppStrings.current
+    RtlContentBlock {
     Column(modifier = Modifier.fillMaxWidth()) {
         OutlinedTextField(
             value = newCategoryName,
             onValueChange = { newCategoryName = normalizeToWesternDigits(it) },
-            label = { Text("Category Name") },
+            label = { Text(strings.categoryName) },
             singleLine = true,
             textStyle = LocalTextStyle.current.copy(
                 textDirection = TextDirection.ContentOrRtl
@@ -597,7 +629,7 @@ private fun CreateCategoryInputSection(
 
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             CategoryIconOption.entries.forEach { opt ->
@@ -654,7 +686,7 @@ private fun CreateCategoryInputSection(
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
-            Text("Create Category", fontWeight = FontWeight.Bold)
+            Text(strings.createCategory, fontWeight = FontWeight.Bold)
         }
 
         if (hasExistingCategories) {
@@ -662,6 +694,7 @@ private fun CreateCategoryInputSection(
             HorizontalDivider(color = MaterialTheme.colorScheme.outline)
             Spacer(modifier = Modifier.height(4.dp))
         }
+    }
     }
 }
 
@@ -712,6 +745,7 @@ private fun CategoryListItemRow(
         ),
         onClick = onEditCategory
     ) {
+        RtlContentBlock {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -763,7 +797,7 @@ private fun CategoryListItemRow(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "$itemCount item(s)",
+                        text = formatItemsCount(LocalIsArabic.current, itemCount),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -779,7 +813,7 @@ private fun CategoryListItemRow(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Edit,
-                        contentDescription = "Edit category",
+                        contentDescription = LocalAppStrings.current.editCategory,
                         tint = MaterialTheme.colorScheme.primary
                     )
                 }
@@ -791,11 +825,12 @@ private fun CategoryListItemRow(
                 ) {
                     Icon(
                         imageVector = Icons.Default.DeleteOutline,
-                        contentDescription = "Delete category",
+                        contentDescription = LocalAppStrings.current.delete,
                         tint = MaterialTheme.colorScheme.error
                     )
                 }
             }
+        }
         }
     }
 }
@@ -832,25 +867,32 @@ private fun EditCategorySubPanel(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = CategoryIconOption.iconForKey(editCategoryIconKey),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = "Edit Category",
-                    style = MaterialTheme.typography.titleLarge
-                )
+            RtlContentBlock(isArabic = LocalIsArabic.current) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(end = if (LocalIsArabic.current) 8.dp else 0.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.Start)
+                ) {
+                    Icon(
+                        imageVector = CategoryIconOption.iconForKey(editCategoryIconKey),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = LocalAppStrings.current.editCategory,
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             IconButton(
                 onClick = onCloseEdit,
                 modifier = Modifier.testTag("close_edit_category_button")
             ) {
-                Icon(Icons.Default.Close, contentDescription = "Back")
+                Icon(Icons.Default.Close, contentDescription = LocalAppStrings.current.back)
             }
         }
 
@@ -861,12 +903,14 @@ private fun EditCategorySubPanel(
                 .verticalScroll(editScrollState)
                 .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
         ) {
+            RtlContentBlock {
+            Column(modifier = Modifier.fillMaxWidth()) {
             Spacer(modifier = Modifier.height(6.dp))
 
             OutlinedTextField(
                 value = editCategoryName,
                 onValueChange = { editCategoryName = normalizeToWesternDigits(it) },
-                label = { Text("Category Name") },
+                label = { Text(LocalAppStrings.current.categoryName) },
                 singleLine = true,
                 textStyle = LocalTextStyle.current.copy(
                     textDirection = TextDirection.ContentOrRtl
@@ -878,17 +922,20 @@ private fun EditCategorySubPanel(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            Text(
-                text = "Category Icon",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            RtlContentBlock {
+                Text(
+                    text = LocalAppStrings.current.categoryIcon,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
 
             Spacer(modifier = Modifier.height(8.dp))
 
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 CategoryIconOption.entries.forEach { opt ->
@@ -922,6 +969,7 @@ private fun EditCategorySubPanel(
 
             Spacer(modifier = Modifier.height(18.dp))
 
+            RtlContentBlock(isArabic = LocalIsArabic.current) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -932,7 +980,7 @@ private fun EditCategorySubPanel(
                         .weight(1f)
                         .testTag("cancel_edit_category_button")
                 ) {
-                    Text("Cancel")
+                    Text(LocalAppStrings.current.cancel)
                 }
                 Button(
                     onClick = {
@@ -950,8 +998,11 @@ private fun EditCategorySubPanel(
                         .weight(1f)
                         .testTag("save_edit_category_button")
                 ) {
-                    Text("Save Changes", fontWeight = FontWeight.Bold)
+                    Text(LocalAppStrings.current.saveChanges, fontWeight = FontWeight.Bold)
                 }
+            }
+            }
+            }
             }
         }
     }
@@ -963,11 +1014,23 @@ fun ConfirmDeleteSelectedDialog(
     onConfirmDelete: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
+    val isArabic = LocalIsArabic.current
+    RtlContentBlock(isArabic = isArabic) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Delete Selected Items?") },
+        title = {
+            RtlContentBlock(isArabic = isArabic) {
+                Text(strings.deleteSelectedItemsTitle, modifier = Modifier.fillMaxWidth())
+            }
+        },
         text = {
-            Text("Are you sure you want to delete $selectedCount selected item(s)?")
+            RtlContentBlock(isArabic = isArabic) {
+                Text(
+                    formatDeleteSelectedItemsConfirm(isArabic, selectedCount),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         },
         confirmButton = {
             Button(
@@ -978,15 +1041,16 @@ fun ConfirmDeleteSelectedDialog(
                 ),
                 modifier = Modifier.testTag("confirm_multi_delete_button")
             ) {
-                Text("Delete")
+                Text(strings.delete)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(strings.cancel)
             }
         }
     )
+    }
 }
 
 @Composable
@@ -996,17 +1060,29 @@ fun MoveSelectedToCategoryDialog(
     onMoveToCategory: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
+    val isArabic = LocalIsArabic.current
     var newCategoryName by remember { mutableStateOf("") }
     var pendingConfirmationCategory by remember { mutableStateOf<String?>(null) }
 
     val targetCat = pendingConfirmationCategory
     if (targetCat != null) {
-        val displayCat = if (targetCat.isBlank()) "All (No Specific Category)" else "\"$targetCat\""
+        val displayCat = if (targetCat.isBlank()) strings.allNoSpecificCategory else "\"$targetCat\""
+        RtlContentBlock(isArabic = isArabic) {
         AlertDialog(
             onDismissRequest = { pendingConfirmationCategory = null },
-            title = { Text("Confirm Category Assignment?") },
+            title = {
+                RtlContentBlock(isArabic = isArabic) {
+                    Text(strings.confirmCategoryAssignTitle, modifier = Modifier.fillMaxWidth())
+                }
+            },
             text = {
-                Text("Are you sure you want to add $selectedCount selected item(s) to $displayCat?")
+                RtlContentBlock(isArabic = isArabic) {
+                    Text(
+                        formatConfirmCategoryAssignBody(isArabic, selectedCount, displayCat),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             },
             confirmButton = {
                 Button(
@@ -1020,22 +1096,32 @@ fun MoveSelectedToCategoryDialog(
                     ),
                     modifier = Modifier.testTag("confirm_move_to_category_button")
                 ) {
-                    Text("Confirm")
+                    Text(strings.confirm)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingConfirmationCategory = null }) {
-                    Text("Cancel")
+                    Text(strings.cancel)
                 }
             }
         )
+        }
         return
     }
 
+    RtlContentBlock(isArabic = isArabic) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Move $selectedCount Item(s) to Category") },
+        title = {
+            RtlContentBlock(isArabic = isArabic) {
+                Text(
+                    formatMoveItemsToCategoryTitle(isArabic, selectedCount),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
         text = {
+            RtlContentBlock(isArabic = isArabic) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1067,7 +1153,7 @@ fun MoveSelectedToCategoryDialog(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = "All (No Specific Category)",
+                            text = strings.allNoSpecificCategory,
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -1119,7 +1205,7 @@ fun MoveSelectedToCategoryDialog(
                     OutlinedTextField(
                         value = newCategoryName,
                         onValueChange = { newCategoryName = normalizeToWesternDigits(it) },
-                        label = { Text("New Category") },
+                        label = { Text(strings.newCategory) },
                         singleLine = true,
                         textStyle = LocalTextStyle.current.copy(
                             textDirection = TextDirection.ContentOrRtl
@@ -1142,18 +1228,20 @@ fun MoveSelectedToCategoryDialog(
                         ),
                         modifier = Modifier.testTag("move_new_category_submit")
                     ) {
-                        Text("Move")
+                        Text(strings.move)
                     }
                 }
+            }
             }
         },
         confirmButton = {},
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(strings.cancel)
             }
         }
     )
+    }
 }
 
 @Composable
@@ -1166,22 +1254,34 @@ fun BackupImportModeDialog(
     onOverrideExisting: (includeStatistics: Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
+    val isArabic = LocalIsArabic.current
     var showOverrideConfirm by remember { mutableStateOf(false) }
     var includeStatistics by remember(scanEventsCount, defaultIncludeStatistics) {
         mutableStateOf(scanEventsCount > 0 && defaultIncludeStatistics)
     }
 
     if (showOverrideConfirm) {
+        RtlContentBlock(isArabic = isArabic) {
         AlertDialog(
             onDismissRequest = { showOverrideConfirm = false },
-            title = { Text("Delete Existing Items & Override?") },
-            text = {
-                val statsNote = if (includeStatistics && scanEventsCount > 0) {
-                    " Existing scan statistics will also be replaced with $scanEventsCount backup event(s)."
-                } else {
-                    " Your existing scan statistics will be kept untouched."
+            title = {
+                RtlContentBlock(isArabic = isArabic) {
+                    Text(strings.deleteAndOverrideTitle, modifier = Modifier.fillMaxWidth())
                 }
-                Text("Overriding will permanently delete all currently saved items and categories before importing $importedCount item(s).$statsNote Are you sure?")
+            },
+            text = {
+                RtlContentBlock(isArabic = isArabic) {
+                    Text(
+                        formatDeleteAndOverrideBody(
+                            isArabic = isArabic,
+                            importedCount = importedCount,
+                            includeStatistics = includeStatistics,
+                            scanEventsCount = scanEventsCount
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             },
             confirmButton = {
                 Button(
@@ -1195,66 +1295,74 @@ fun BackupImportModeDialog(
                     ),
                     modifier = Modifier.testTag("confirm_backup_override_button")
                 ) {
-                    Text("Delete & Override")
+                    Text(strings.deleteAndOverrideAction)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showOverrideConfirm = false }) {
-                    Text("Cancel")
+                    Text(strings.cancel)
                 }
             }
         )
+        }
         return
     }
 
+    RtlContentBlock(isArabic = isArabic) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Import Backup ($importedCount Items)") },
+        title = {
+            RtlContentBlock(isArabic = isArabic) {
+                Text(formatImportBackupTitle(isArabic, importedCount), modifier = Modifier.fillMaxWidth())
+            }
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Do you want to add these barcodes to your existing catalog or override existing barcodes?")
-                if (scanEventsCount > 0) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { includeStatistics = !includeStatistics }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+            RtlContentBlock(isArabic = isArabic) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(strings.importBackupBody)
+                    if (scanEventsCount > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                         ) {
-                            Column(
+                            Row(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .padding(end = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    .fillMaxWidth()
+                                    .clickable { includeStatistics = !includeStatistics }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text(
-                                    text = "Include Scan Statistics ($scanEventsCount)",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = if (isFromDifferentDevice) {
-                                        "From another register — leave off to copy items only without mixing stats. Duplicates are always skipped."
-                                    } else {
-                                        "Restores your scan history & top items safely without duplicates."
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = formatIncludeScanStatsLabel(isArabic, scanEventsCount),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = if (isFromDifferentDevice) {
+                                            strings.importStatsOtherRegisterHint
+                                        } else {
+                                            strings.importStatsSameDeviceHint
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Switch(
+                                    checked = includeStatistics,
+                                    onCheckedChange = { includeStatistics = it },
+                                    colors = highContrastSwitchColors(),
+                                    modifier = Modifier.testTag("backup_include_statistics_switch")
                                 )
                             }
-                            Switch(
-                                checked = includeStatistics,
-                                onCheckedChange = { includeStatistics = it },
-                                colors = highContrastSwitchColors(),
-                                modifier = Modifier.testTag("backup_include_statistics_switch")
-                            )
                         }
                     }
                 }
@@ -1266,7 +1374,7 @@ fun BackupImportModeDialog(
                     onClick = { showOverrideConfirm = true },
                     modifier = Modifier.testTag("backup_override_button")
                 ) {
-                    Text("Override")
+                    Text(strings.overrideAction)
                 }
                 Button(
                     onClick = { onAddToExisting(includeStatistics) },
@@ -1276,15 +1384,16 @@ fun BackupImportModeDialog(
                     ),
                     modifier = Modifier.testTag("backup_add_button")
                 ) {
-                    Text("Add to Existing")
+                    Text(strings.addToExistingAction)
                 }
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(strings.cancel)
             }
         }
     )
+    }
 }
 

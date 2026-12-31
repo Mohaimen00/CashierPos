@@ -57,7 +57,6 @@ import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.QrCode
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.Sync
@@ -118,6 +117,14 @@ import com.example.data.BarcodeItem
 import com.example.data.BarcodeRepository
 import com.example.data.DailyDateCount
 import com.example.data.ItemScanSummary
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.i18n.LocalIsArabic
+import com.example.ui.i18n.RtlContentBlock
+import com.example.ui.i18n.formatMostScannedProducts
+import com.example.ui.i18n.formatScannedProductsOnDate
+import com.example.ui.i18n.formatScansCount
+import com.example.ui.i18n.formatShowMoreCount
+import com.example.ui.i18n.formatTotalWeekScans
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -138,7 +145,9 @@ fun AnalyticsDashboardModal(
     onSelectDate: (String) -> Unit,
     onTriggerPeerSync: () -> Unit,
     onDismiss: () -> Unit,
-    onFetchTopItemsForRange: (suspend (String, String) -> List<BarcodeItem>)? = null
+    onFetchTopItemsForRange: (suspend (String, String) -> List<BarcodeItem>)? = null,
+    pendingMilestone: Int? = null,
+    onDismissMilestone: () -> Unit = {}
 ) {
     val coroutineScope = rememberCoroutineScope()
     var isDismissing by remember { mutableStateOf(false) }
@@ -233,7 +242,7 @@ fun AnalyticsDashboardModal(
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Statistics",
+                            text = LocalAppStrings.current.statistics,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -253,6 +262,8 @@ fun AnalyticsDashboardModal(
                     onSelectDate = onSelectDate,
                     onTriggerPeerSync = onTriggerPeerSync,
                     onFetchTopItemsForRange = onFetchTopItemsForRange,
+                    pendingMilestone = pendingMilestone,
+                    onDismissMilestone = onDismissMilestone,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
@@ -276,11 +287,24 @@ fun AnalyticsDashboardContent(
     onSelectDate: (String) -> Unit,
     onTriggerPeerSync: () -> Unit,
     modifier: Modifier = Modifier,
-    onFetchTopItemsForRange: (suspend (String, String) -> List<BarcodeItem>)? = null
+    onFetchTopItemsForRange: (suspend (String, String) -> List<BarcodeItem>)? = null,
+    pendingMilestone: Int? = null,
+    onDismissMilestone: () -> Unit = {}
 ) {
     val coroutineScope = rememberCoroutineScope()
     var showDatePickerDialog by remember { mutableStateOf(false) }
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { 3 })
+    val isArabic = LocalIsArabic.current
+    val milestoneInfo = remember(pendingMilestone) {
+        pendingMilestone?.let { milestoneInfoFor(it) }
+    }
+    androidx.compose.runtime.DisposableEffect(pendingMilestone) {
+        onDispose {
+            if (pendingMilestone != null) {
+                onDismissMilestone()
+            }
+        }
+    }
 
     val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
     val displayDayFormat = remember { SimpleDateFormat("EEE, MMM d, yyyy", Locale.US) }
@@ -297,6 +321,14 @@ fun AnalyticsDashboardContent(
     Column(
         modifier = modifier
     ) {
+        if (milestoneInfo != null) {
+            MilestoneCelebrationCard(
+                milestone = milestoneInfo,
+                isArabic = isArabic,
+                onDismiss = onDismissMilestone,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+            )
+        }
         // Compact Tab Navigation synchronized with HorizontalPager
         TabRow(
             selectedTabIndex = pagerState.currentPage,
@@ -316,7 +348,7 @@ fun AnalyticsDashboardContent(
                     ) {
                         Icon(Icons.Default.BarChart, contentDescription = null, modifier = Modifier.size(16.dp))
                         Text(
-                            text = "Weekly",
+                            text = LocalAppStrings.current.weekly,
                             style = MaterialTheme.typography.labelMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -337,7 +369,7 @@ fun AnalyticsDashboardContent(
                     ) {
                         Icon(Icons.Default.DateRange, contentDescription = null, modifier = Modifier.size(16.dp))
                         Text(
-                            text = "Daily",
+                            text = LocalAppStrings.current.daily,
                             style = MaterialTheme.typography.labelMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -358,7 +390,7 @@ fun AnalyticsDashboardContent(
                     ) {
                         Icon(Icons.AutoMirrored.Filled.TrendingUp, contentDescription = null, modifier = Modifier.size(16.dp))
                         Text(
-                            text = "Top Items",
+                            text = LocalAppStrings.current.topItems,
                             style = MaterialTheme.typography.labelMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -431,12 +463,12 @@ fun AnalyticsDashboardContent(
                     },
                     modifier = Modifier.testTag("date_picker_confirm_button")
                 ) {
-                    Text("OK")
+                    Text(LocalAppStrings.current.ok)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDatePickerDialog = false }) {
-                    Text("Cancel")
+                    Text(LocalAppStrings.current.cancel)
                 }
             }
         ) {
@@ -456,6 +488,8 @@ private fun WeeklyOverviewTab(
     onSelectDate: (String) -> Unit
 ) {
     val totalWeekScans = remember(weeklyChart) { weeklyChart.sumOf { it.count } }
+    val strings = LocalAppStrings.current
+    val isArabic = LocalIsArabic.current
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -500,7 +534,7 @@ private fun WeeklyOverviewTab(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "$totalWeekScans total scans this week",
+                                text = formatTotalWeekScans(isArabic, totalWeekScans),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.SemiBold
@@ -535,7 +569,7 @@ private fun WeeklyOverviewTab(
                                     .height(32.dp)
                                     .testTag("weekly_current_week_button")
                             ) {
-                                Text("Jump to Current Week", fontSize = 12.sp)
+                                Text(strings.jumpToCurrentWeek, fontSize = 12.sp)
                             }
                         }
                     }
@@ -556,17 +590,21 @@ private fun WeeklyOverviewTab(
                         .fillMaxWidth()
                         .padding(14.dp)
                 ) {
-                    Text(
-                        text = "Daily Scans Column Graph",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Tap on any day column to view its detailed breakdown",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    RtlContentBlock(isArabic = isArabic) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = strings.dailyScansColumnGraph,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = strings.tapDayColumnHint,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
 
                     Spacer(modifier = Modifier.height(14.dp))
 
@@ -827,7 +865,7 @@ private fun DailyVolumeTab(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Tap to pick date",
+                                text = LocalAppStrings.current.tapToPickDate,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -848,23 +886,24 @@ private fun DailyVolumeTab(
 
         // Summary Metric Cards (Clean 2-card layout for barcoded scans)
         item {
+            val dailyStrings = LocalAppStrings.current
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 MetricCard(
-                    title = "Total Scans",
+                    title = dailyStrings.totalScans,
                     value = barcoded.toString(),
-                    subtitle = "Scans recorded",
-                    icon = Icons.Default.QrCodeScanner,
+                    subtitle = dailyStrings.scansRecorded,
+                    icon = BarcodeScannerIcon,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f)
                 )
 
                 MetricCard(
-                    title = "Products",
+                    title = dailyStrings.products,
                     value = allItems.size.toString(),
-                    subtitle = "Unique scanned",
+                    subtitle = dailyStrings.uniqueScanned,
                     icon = Icons.Default.ShoppingBag,
                     color = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.weight(1f)
@@ -874,12 +913,15 @@ private fun DailyVolumeTab(
 
         // All Items Scanned on this Date
         item {
-            Text(
-                text = "Scanned Products on $selectedDate (${allItems.size})",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            RtlContentBlock {
+                Text(
+                    text = formatScannedProductsOnDate(LocalIsArabic.current, selectedDate, allItems.size),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
 
         if (allItems.isEmpty()) {
@@ -905,9 +947,10 @@ private fun DailyVolumeTab(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "No scan telemetry for this date",
+                            text = LocalAppStrings.current.noScanTelemetryForDate,
                             style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
                         )
                     }
                 }
@@ -939,41 +982,43 @@ private fun MetricCard(
         tonalElevation = 2.dp,
         modifier = modifier
     ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
+        RtlContentBlock {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = color,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
                 Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    text = value,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = color
                 )
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = color,
-                    modifier = Modifier.size(18.dp)
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
                 )
             }
-            Text(
-                text = value,
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = color
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
-            )
         }
     }
 }
@@ -1007,7 +1052,7 @@ private fun ItemSummaryRow(
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(
-                        text = summary.itemName.ifBlank { "Unnamed Product" },
+                        text = summary.itemName.ifBlank { LocalAppStrings.current.unnamedProduct },
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -1057,7 +1102,7 @@ private fun ItemSummaryRow(
                 color = MaterialTheme.colorScheme.primaryContainer
             ) {
                 Text(
-                    text = "${summary.scanCount} scans",
+                    text = formatScansCount(LocalIsArabic.current, summary.scanCount),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -1370,7 +1415,7 @@ private fun MostUsedItemsTab(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "Total Scans",
+                                text = LocalAppStrings.current.totalScans,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1567,12 +1612,15 @@ private fun MostUsedItemsTab(
         } else {
             item(key = "top_items_section_header") {
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Most Scanned Products (${displayedItems.size})",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                RtlContentBlock {
+                    Text(
+                        text = formatMostScannedProducts(LocalIsArabic.current, displayedItems.size),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
 
             itemsIndexed(
@@ -1596,7 +1644,7 @@ private fun MostUsedItemsTab(
                             .testTag("top_items_show_more_button")
                     ) {
                         Text(
-                            text = "Show More ($nextBatch more)",
+                            text = formatShowMoreCount(LocalIsArabic.current, nextBatch),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold
                         )
@@ -1702,7 +1750,7 @@ private fun RankedItemCard(rank: Int, item: BarcodeItem) {
                 color = MaterialTheme.colorScheme.secondaryContainer
             ) {
                 Text(
-                    text = "${item.usageCount} scans",
+                    text = formatScansCount(LocalIsArabic.current, item.usageCount),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,

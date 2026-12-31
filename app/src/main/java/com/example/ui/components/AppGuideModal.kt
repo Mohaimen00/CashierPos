@@ -1,10 +1,14 @@
 package com.example.ui.components
 
+import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,10 +30,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -39,18 +45,26 @@ import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.EnergySavingsLeaf
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.ImageSearch
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.NearMe
+import androidx.compose.material.icons.filled.NightsStay
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PriorityHigh
 import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Spellcheck
+import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -59,6 +73,7 @@ import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -66,8 +81,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,6 +95,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -99,7 +122,8 @@ private enum class GuideCategory(val labelEn: String, val labelAr: String) {
     BEAM("Beam & Tray", "الإرسال"),
     SEARCH("Search", "البحث"),
     DATA("Data & Sync", "البيانات"),
-    ADMIN("Admin", "المشرف")
+    ADMIN("Admin", "المشرف"),
+    EASTER_EGGS("Secrets", "الأسرار")
 }
 
 private data class GuideTipItem(
@@ -107,7 +131,8 @@ private data class GuideTipItem(
     val title: String,
     val badge: String? = null,
     val description: String,
-    val illustration: (@Composable () -> Unit)? = null
+    val illustration: (@Composable () -> Unit)? = null,
+    val onLongClick: (() -> Unit)? = null
 )
 
 // Wrap ← with Right-to-Left Marks (RLM) so BiDi keeps English menu paths flowing
@@ -120,21 +145,38 @@ fun AppGuideContent(
     isArabic: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val visibleCategories = remember {
-        listOf(
-            GuideCategory.ALL,
-            GuideCategory.GESTURES,
-            GuideCategory.INDICATOR,
-            GuideCategory.BEAM,
-            GuideCategory.SEARCH,
-            GuideCategory.DATA,
-            GuideCategory.ADMIN
-        )
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    val prefs = remember(context) { context.getSharedPreferences("pos_prefs", Context.MODE_PRIVATE) }
+    var easterEggsUnlocked by remember {
+        mutableStateOf(prefs.getBoolean("guide_easter_eggs_unlocked_v1", false))
+    }
+    var headerOverscrollCount by remember { mutableIntStateOf(0) }
+    var scrollToSecretsChip by remember { mutableIntStateOf(0) }
+    var showMilestonePreviewDialog by remember { mutableStateOf(false) }
+
+    val visibleCategories = remember(easterEggsUnlocked) {
+        buildList {
+            add(GuideCategory.ALL)
+            add(GuideCategory.GESTURES)
+            add(GuideCategory.INDICATOR)
+            add(GuideCategory.BEAM)
+            add(GuideCategory.SEARCH)
+            add(GuideCategory.DATA)
+            add(GuideCategory.ADMIN)
+            if (easterEggsUnlocked) {
+                add(GuideCategory.EASTER_EGGS)
+            }
+        }
     }
 
     var selectedCategory by remember { mutableStateOf(GuideCategory.ALL) }
     val filterRowState = rememberLazyListState()
     val listState = rememberLazyListState()
+    val latestIsArabic by rememberUpdatedState(isArabic)
+    val latestUnlocked by rememberUpdatedState(easterEggsUnlocked)
+    val overscrollThresholdPx = with(density) { 24.dp.toPx() }
 
     LaunchedEffect(selectedCategory) {
         listState.scrollToItem(0)
@@ -142,6 +184,13 @@ fun AppGuideContent(
 
     LaunchedEffect(isArabic) {
         filterRowState.scrollToItem(0)
+    }
+
+    LaunchedEffect(scrollToSecretsChip) {
+        if (scrollToSecretsChip > 0) {
+            kotlinx.coroutines.delay(50L)
+            filterRowState.animateScrollToItem(visibleCategories.lastIndex)
+        }
     }
 
     val showSection: (GuideCategory) -> Boolean = { cat ->
@@ -161,6 +210,50 @@ fun AppGuideContent(
                 state = filterRowState,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .pointerInput(filterRowState, overscrollThresholdPx) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val down = awaitFirstDown(
+                                    requireUnconsumed = false,
+                                    pass = PointerEventPass.Initial
+                                )
+                                var lastX = down.position.x
+                                var accum = 0f
+                                var firedThisGesture = false
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    val change = event.changes.firstOrNull { it.id == down.id }
+                                    if (change == null || !change.pressed) break
+                                    val dx = change.position.x - lastX
+                                    lastX = change.position.x
+                                    if (latestUnlocked) continue
+                                    val pullPastEnd = if (latestIsArabic) dx else -dx
+                                    if (pullPastEnd < -4f) {
+                                        accum = 0f
+                                    } else if (!filterRowState.canScrollForward && pullPastEnd > 0f && !firedThisGesture) {
+                                        accum += pullPastEnd
+                                        if (accum >= overscrollThresholdPx) {
+                                            firedThisGesture = true
+                                            accum = 0f
+                                            headerOverscrollCount += 1
+                                            if (headerOverscrollCount >= 7) {
+                                                headerOverscrollCount = 0
+                                                prefs.edit()
+                                                    .putBoolean("guide_easter_eggs_unlocked_v1", true)
+                                                    .apply()
+                                                easterEggsUnlocked = true
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                selectedCategory = GuideCategory.EASTER_EGGS
+                                                scrollToSecretsChip += 1
+                                            } else {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     .padding(horizontal = 12.dp, vertical = 8.dp)
                     .testTag("guide_category_filter_row"),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -248,6 +341,16 @@ fun AppGuideContent(
                                         "انقر على اسم المنتج أو السعر أو بطاقة الباركود داخل المعاينة لنسخ النص مباشرة إلى الحافظة."
                                     } else {
                                         "Tap the item Name, Price badge, or Barcode card inside Item Preview to instantly copy that value to the clipboard."
+                                    }
+                                ),
+                                GuideTipItem(
+                                    icon = Icons.Default.TouchApp,
+                                    title = if (isArabic) "رفع السطوع مؤقتاً لمسح الباركود" else "Hold Barcode for Brightness Boost",
+                                    badge = if (isArabic) "ضغط مطوّل" else "HOLD",
+                                    description = if (isArabic) {
+                                        "اضغط مطوّلاً على بطاقة الباركود داخل معاينة المنتج لرفع سطوع الشاشة مؤقتاً إلى أقصى درجة لتسهيل المسح. يعود السطوع تلقائياً إلى وضعه الطبيعي بعد 3 ثوانٍ من رفع إصبعك، أو فوراً عند السحب لمنتج آخر أو إغلاق المعاينة."
+                                    } else {
+                                        "Press and hold the barcode card inside Item Preview briefly to temporarily boost screen brightness to maximum for easier scanning. Brightness automatically returns to normal 3 seconds after release, or immediately when swiping away or closing the preview."
                                     }
                                 ),
                                 GuideTipItem(
@@ -521,6 +624,15 @@ fun AppGuideContent(
                                     } else {
                                         "The app silently checks GitHub Releases every 3 hours on launch or resume (retrying next time if offline). When an update is found, a persistent amber update icon appears in the top-left indicator until you update: tap it to download directly with a live progress animation and auto-open Android's installer when done. Press Settings → Check for Updates anytime to check for updates and re-read release notes (a blue dot highlights unseen notes), or toggle Auto-Check Updates in Advanced Settings. All catalog, analytics, and sync data stays strictly offline; internet is used solely for updates."
                                     }
+                                ),
+                                GuideTipItem(
+                                    icon = Icons.Default.Translate,
+                                    title = if (isArabic) "دعم اللغة العربية والإنجليزية بالكامل" else "Full Arabic & English Support",
+                                    description = if (isArabic) {
+                                        "بدّل بين العربية والإنجليزية في أي وقت من الإعدادات $ARABIC_NAV_ARROW اللغة. يتطابق التطبيق تلقائياً مع لغة جهازك عند أول تشغيل (العربية على الأجهزة العربية والإنجليزية لغيرها)، ويتبع الدليل وملاحظات الإصدار وكافة النوافذ لغة التطبيق المختارة تلقائياً، مع بقاء أزرار التنقل الرئيسية ثابتة لسهولة الاستخدام بيد واحدة والأرقام بالإنجليزية (0–9)."
+                                    } else {
+                                        "Switch between English and Arabic anytime in Settings → Language. Fresh installs automatically match your phone's language (Arabic on Arabic devices, English otherwise). The Guide, release notes, and all panels follow the active app language automatically, while outer navigation stays anchored for comfortable one-handed use and digits stay Western (0–9)."
+                                    }
                                 )
                             )
                         )
@@ -545,18 +657,18 @@ fun AppGuideContent(
                                 ),
                                 GuideTipItem(
                                     icon = Icons.Default.QrCode,
-                                    title = if (isArabic) "رمز انضمام الكاشير (محمي برمز PIN)" else "Cashier Join QR & Fallback Code (PIN)",
+                                    title = if (isArabic) "رمز انضمام الكاشير (محمي برمز الحماية)" else "Cashier Join QR & Fallback Code (PIN)",
                                     description = if (isArabic) {
-                                        "أدخل رمز PIN المحلي لعرض رمز QR لانضمام أجهزة الكاشير أو الرمز البديل المكوّن من 12 حرفاً. تقوم أجهزة الكاشير بتثبيت المفتاح العام للمشرف، فلا تُقبل أوامر الصيانة أو خيار View-Only إلا إذا كانت موقّعة رقمياً من مشرف المتجر."
+                                        "أدخل رمز الحماية المحلي لعرض «رمز انضمام الكاشير» أو الرمز البديل المكوّن من 12 حرفاً. تقوم أجهزة الكاشير بتثبيت المفتاح العام للمشرف، فلا تُقبل أوامر الصيانة أو خيار «عرض فقط» إلا إذا كانت موقّعة رقمياً من مشرف المتجر."
                                     } else {
                                         "Enter your local Admin PIN to reveal the Cashier Join QR or 12-character fallback code. Enrolled cashiers pin your Admin public key, so Remote Item Maintenance and View-Only flags are accepted strictly when cryptographically signed by your Store Admin."
                                     }
                                 ),
                                 GuideTipItem(
                                     icon = Icons.Default.SwapHoriz,
-                                    title = if (isArabic) "تعدد المشرفين (Clone Admin QR / Backup)" else "Multi-Admin (Clone Admin QR / Backup Key)",
+                                    title = if (isArabic) "تعدد المشرفين (إضافة مدير آخر / نسخة احتياطية)" else "Multi-Admin (Clone Admin QR / Backup Key)",
                                     description = if (isArabic) {
-                                        "بعد التحقق برمز PIN، يمكنك عرض رمز Clone Admin QR أو نسخ مفتاح النسخ الاحتياطي لجعل هاتف ثانٍ مشرفاً متساوياً في الصلاحيات (مع ضبط PIN محلي خاص به). يدعم المشرفون المتعددون حلّ التعارض تلقائياً (الأحدث يفوز) وتمرير الأوامر عبر المركز الرئيسي (Hub)."
+                                        "بعد التحقق برمز الحماية، يمكنك فتح «إضافة مدير آخر / نسخة احتياطية» لجعل هاتف ثانٍ مشرفاً متساوياً في الصلاحيات (مع ضبط رمز حماية محلي خاص به). يدعم المشرفون المتعددون حلّ التعارض تلقائياً (الأحدث يفوز) وتمرير الأوامر عبر المركز الرئيسي."
                                     } else {
                                         "After verifying your PIN, open Clone Admin QR / Backup to grant equal Store Admin access to a second phone (each sets its own local PIN). Multiple Admins coordinate smoothly with Last-Write-Wins conflict safety and automatic Hub relaying."
                                     }
@@ -565,16 +677,16 @@ fun AppGuideContent(
                                     icon = Icons.Default.Devices,
                                     title = if (isArabic) "إشعارات الانضمام والحظر وإلغاء الحظر" else "Store Registers, Join Alerts & Ban / Unban",
                                     description = if (isArabic) {
-                                        "يتلقى المشرف إشعاراً مرة واحدة عند انضمام أي جهاز جديد لأول مرة. افتح Store Registers لعرض جميع الأجهزة وحظر أي جهاز أو إلغاء حظره: يفصل الحظر الجهاز ويمنعه من الاتصال بالشبكة فوراً دون قفل تطبيقه المحلي، وتتزامن قائمة الحظر تلقائياً بين المشرفين."
+                                        "يتلقى المشرف إشعاراً مرة واحدة عند انضمام أي جهاز جديد لأول مرة. افتح «أجهزة المتجر» لعرض جميع الأجهزة وحظر أي جهاز أو إلغاء حظره: يفصل الحظر الجهاز ويمنعه من الاتصال بالشبكة فوراً دون قفل تطبيقه المحلي، وتتزامن قائمة الحظر تلقائياً بين المشرفين."
                                     } else {
                                         "Admins receive a one-time alert whenever a new register joins for the first time. Open Store Registers to view joined devices and Ban or Unban any register: banning disconnects and blocks it from the store network without locking its local app, and ban lists sync automatically across cloned Admins."
                                     }
                                 ),
                                 GuideTipItem(
                                     icon = Icons.Default.Sync,
-                                    title = if (isArabic) "تغيير رمز المتجر (Rotate Store Code)" else "Rotate Store Code (2-Tap + 3s Timer)",
+                                    title = if (isArabic) "تغيير رمز المتجر" else "Rotate Store Code (2-Tap + 3s Timer)",
                                     description = if (isArabic) {
-                                        "افتح القائمة المنسدلة Rotate Store Code ثم اضغط مرتين (مع مؤقت أمان لمدة 3 ثوانٍ) لإنشاء رمز اكتشاف جديد وإرساله تلقائياً إلى جميع الأجهزة المتصلة حالياً. إذا غادر أحد الأجهزة، يمكنك أيضاً إنشاء متجر جديد دون فقدان بياناتك."
+                                        "افتح قسم «تغيير رمز المتجر» ثم اضغط مرتين (مع مؤقت أمان لمدة 3 ثوانٍ) لإنشاء رمز اكتشاف جديد وإرساله تلقائياً إلى جميع الأجهزة المتصلة حالياً. إذا غادر أحد الأجهزة، يمكنك أيضاً إنشاء متجر جديد دون فقدان بياناتك."
                                     } else {
                                         "Expand the Rotate Store Code dropdown and tap twice (with a 3-second safety timer) to generate a new discovery code and automatically push it to all currently online registers. Existing catalog data is never wiped."
                                     }
@@ -591,7 +703,7 @@ fun AppGuideContent(
                                 GuideTipItem(
                                     icon = Icons.Default.Build,
                                     title = if (isArabic) "اختصار الصيانة من المعاينة" else "Item Preview Maintenance Shortcut",
-                                    badge = if (isArabic) "ضغط 1.5 ث" else "HOLD 1.5s",
+                                    badge = if (isArabic) "ضغط مطوّل" else "HOLD",
                                     description = if (isArabic) {
                                         "أثناء فتح معاينة أي منتج، اضغط مطوّلاً على أيقونة الصيانة في الزاوية العلوية لفتح Item Maintenance مع تعبئة باركود المنتج تلقائياً."
                                     } else {
@@ -613,14 +725,164 @@ fun AppGuideContent(
                     }
                 }
 
+                if (easterEggsUnlocked && selectedCategory == GuideCategory.EASTER_EGGS) {
+                    item(key = "section_easter_eggs") {
+                        GuideSectionCard(
+                            title = if (isArabic) "الأسرار" else "Secrets",
+                            icon = Icons.Default.AutoAwesome,
+                            isArabic = isArabic,
+                            tips = listOf(
+                                GuideTipItem(
+                                    icon = Icons.Default.SportsSoccer,
+                                    title = if (isArabic) "ريال مدريد" else "Real Madrid",
+                                    badge = "0707",
+                                    description = if (isArabic) "ابحث أو امسح 0707 لفتح الشعار والسمة." else "Search or scan 0707 for the crest and theme."
+                                ),
+                                GuideTipItem(
+                                    icon = Icons.Default.SportsSoccer,
+                                    title = if (isArabic) "برشلونة" else "FC Barcelona",
+                                    badge = "1010",
+                                    description = if (isArabic) "ابحث أو امسح 1010 لفتح الشعار والسمة." else "Search or scan 1010 for the crest and theme."
+                                ),
+                                GuideTipItem(
+                                    icon = Icons.Default.Palette,
+                                    title = if (isArabic) "نيون أركيد" else "Neon Arcade",
+                                    badge = "2077",
+                                    description = if (isArabic) "ابحث أو امسح 2077 لفتح العرض والسمة." else "Search or scan 2077 for the animation and theme."
+                                ),
+                                GuideTipItem(
+                                    icon = Icons.AutoMirrored.Filled.ReceiptLong,
+                                    title = if (isArabic) "تشا-تشينغ" else "Cha-Ching",
+                                    badge = "0000000000",
+                                    description = if (isArabic) "ابحث أو امسح 0000000000 لفتح الصوت وسمة الفاتورة." else "Search or scan 0000000000 for the sound and Paper Receipt theme."
+                                ),
+                                GuideTipItem(
+                                    icon = Icons.Default.ErrorOutline,
+                                    title = if (isArabic) "خطأ 404" else "404 Error",
+                                    badge = "404",
+                                    description = if (isArabic) "ابحث أو امسح 404 لرسالة المنتج غير موجود." else "Search or scan 404 for the Item Not Found joke."
+                                ),
+                                GuideTipItem(
+                                    icon = Icons.Default.Shuffle,
+                                    title = if (isArabic) "سمة عشوائي" else "Random Theme",
+                                    badge = if (isArabic) "سحب ×7" else "PULL ×7",
+                                    description = if (isArabic) "اسحب أسفل قائمة ألوان السمة 7 مرات." else "Pull past the bottom of Theme Color 7 times."
+                                ),
+                                GuideTipItem(
+                                    icon = Icons.Default.MusicNote,
+                                    title = if (isArabic) "بيانو الباركود" else "Barcode Piano",
+                                    badge = if (isArabic) "ضغط 5ث" else "HOLD 5s",
+                                    description = if (isArabic) "اضغط مطوّلاً على العدّاد داخل المعاينة لمدة 5 ثوانٍ." else "Hold the counter badge inside Preview for 5 seconds."
+                                ),
+                                GuideTipItem(
+                                    icon = Icons.Default.EmojiEvents,
+                                    title = if (isArabic) "إنجازات المسح" else "Scan Milestones",
+                                    badge = "50 → 10K",
+                                    description = if (isArabic) "تظهر في الإحصائيات. اضغط مطوّلاً للمعاينة." else "Shown in Stats. Hold to preview all 8.",
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        showMilestonePreviewDialog = true
+                                    }
+                                ),
+                                GuideTipItem(
+                                    icon = Icons.Default.NightsStay,
+                                    title = if (isArabic) "المناوبة الليلية" else "Night Shift",
+                                    badge = "00:00–05:00",
+                                    description = if (isArabic) "افتح التطبيق بين 12 ليلاً و5 صباحاً." else "Open the app between 12 AM and 5 AM."
+                                ),
+                                GuideTipItem(
+                                    icon = Icons.Default.EnergySavingsLeaf,
+                                    title = if (isArabic) "التفاحة الخضراء" else "Green Apple",
+                                    badge = if (isArabic) "ضغط مطوّل" else "HOLD",
+                                    description = if (isArabic) "اضغط مطوّلاً على عدّاد المنتجات في الشاشة الرئيسية." else "Hold the top-left item counter on the main screen."
+                                ),
+                                GuideTipItem(
+                                    icon = Icons.Default.TouchApp,
+                                    title = if (isArabic) "تجريبية" else "Experimental",
+                                    badge = if (isArabic) "نقر ×7" else "TAP ×7",
+                                    description = if (isArabic) "انقر على About في الإعدادات 7 مرات." else "Tap About in Settings 7 times."
+                                )
+                            )
+                        )
+                    }
+                }
+
                 item(key = "guide_bottom_nav_spacer") {
                     Spacer(modifier = Modifier.navigationBarsPadding())
                 }
             }
         }
     }
+
+    if (showMilestonePreviewDialog) {
+        InWindowModalOverlay(
+            onDismiss = { showMilestonePreviewDialog = false },
+            handleBackPress = true,
+            dismissOnScrimClick = true
+        ) {
+            CompositionLocalProvider(LocalLayoutDirection provides contentDirection) {
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.20f)),
+                    tonalElevation = 0.dp,
+                    shadowElevation = 14.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("milestone_preview_modal")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = if (isArabic) "معاينة أوسمة الإنجازات" else "Milestone Badges Preview",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            IconButton(
+                                onClick = { showMilestonePreviewDialog = false },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = if (isArabic) "إغلاق" else "Close",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(420.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(PERSONAL_SCAN_MILESTONES, key = { it.threshold }) { milestone ->
+                                MilestoneCelebrationCard(
+                                    milestone = milestone,
+                                    isArabic = isArabic,
+                                    showDismissButton = false,
+                                    onDismiss = {}
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun GuideSectionCard(
     title: String,
@@ -672,7 +934,19 @@ private fun GuideSectionCard(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 }
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .let { base ->
+                            val longClick = tip.onLongClick
+                            if (longClick != null) {
+                                base
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .combinedClickable(
+                                        onClick = {},
+                                        onLongClick = longClick
+                                    )
+                            } else base
+                        },
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Row(

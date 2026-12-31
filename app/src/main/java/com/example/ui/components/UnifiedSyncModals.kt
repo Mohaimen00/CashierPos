@@ -138,6 +138,13 @@ import com.example.mesh.UnifiedSyncAppliedItemChange
 import com.example.mesh.UnifiedSyncFieldSelection
 import com.example.mesh.UnifiedSyncItemCandidate
 import com.example.mesh.UnifiedSyncOffer
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.i18n.LocalIsArabic
+import com.example.ui.i18n.RtlContentBlock
+import com.example.ui.i18n.formatIncomingSyncFrom
+import com.example.ui.i18n.formatSentItemsBreakdown
+import com.example.ui.i18n.formatSyncCatalogSummary
+import com.example.ui.i18n.isolateLtr
 import com.example.ui.managers.BeamTrayState
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.util.HighContrastBarcodeCard
@@ -282,7 +289,9 @@ fun BeamUnifiedSyncModal(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = if (LocalIsArabic.current) 8.dp else 0.dp)
                     ) {
                         Box(
                             modifier = Modifier
@@ -298,20 +307,27 @@ fun BeamUnifiedSyncModal(
                                 modifier = Modifier.size(20.dp)
                             )
                         }
-                        Column {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = if (LocalIsArabic.current) Alignment.End else Alignment.Start
+                        ) {
                             Text(
-                                text = if (isSetupPhase) "Unified Mesh Sync" else "Sync Transmission Summary",
+                                text = if (isSetupPhase) LocalAppStrings.current.unifiedMeshSync else LocalAppStrings.current.syncTransmissionSummary,
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                textAlign = if (LocalIsArabic.current) TextAlign.End else TextAlign.Start,
+                                modifier = Modifier.fillMaxWidth()
                             )
                             Text(
                                 text = if (isSetupPhase) {
-                                    "Differential sync of selected attributes"
+                                    if (LocalIsArabic.current) "مزامنة الفروقات للحقول المحددة" else "Differential sync of selected attributes"
                                 } else {
-                                    "Post-transmission confirmation & status"
+                                    if (LocalIsArabic.current) "تأكيد الإرسال وحالة الأجهزة" else "Post-transmission confirmation & status"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = if (LocalIsArabic.current) TextAlign.End else TextAlign.Start,
+                                modifier = Modifier.fillMaxWidth()
                             )
                         }
                     }
@@ -333,7 +349,7 @@ fun BeamUnifiedSyncModal(
                             onClick = onDismiss,
                             modifier = Modifier.size(32.dp)
                         ) {
-                            Icon(Icons.Default.Close, contentDescription = "Close")
+                            Icon(Icons.Default.Close, contentDescription = LocalAppStrings.current.close)
                         }
                     }
                 }
@@ -346,6 +362,8 @@ fun BeamUnifiedSyncModal(
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 18.dp, vertical = 6.dp)
                 ) {
+                    RtlContentBlock {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                     // Peer / Mesh Status Banner
                 Surface(
                     shape = RoundedCornerShape(12.dp),
@@ -361,6 +379,9 @@ fun BeamUnifiedSyncModal(
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        val syncStrings = LocalAppStrings.current
+                        val syncIsArabic = LocalIsArabic.current
+                        RtlContentBlock(isArabic = syncIsArabic) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -368,26 +389,26 @@ fun BeamUnifiedSyncModal(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "$totalLocalItems items • $totalCategories categories • $totalKeywordGroups keyword groups",
+                                    text = formatSyncCatalogSummary(syncIsArabic, totalLocalItems, totalCategories, totalKeywordGroups),
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
-                                Text(
-                                    text = if (!isMeshEnabled) {
-                                        "Nearby Mesh is OFF"
-                                    } else if (directSyncPeers.isEmpty()) {
-                                        "Searching for nearby devices..."
-                                    } else {
-                                        "${directSyncPeers.size} peer(s) ready"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (directSyncPeers.isNotEmpty()) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    }
-                                )
+                                if (isMeshEnabled) {
+                                    Text(
+                                        text = if (directSyncPeers.isEmpty()) {
+                                            if (syncIsArabic) "جاري البحث عن أجهزة قريبة…" else "Searching for nearby devices..."
+                                        } else {
+                                            if (syncIsArabic) "${isolateLtr(directSyncPeers.size.toString())} جاهز" else "${directSyncPeers.size} peer(s) ready"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (directSyncPeers.isNotEmpty()) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+                                }
                             }
 
                             if (!isMeshEnabled || directSyncPeers.isEmpty()) {
@@ -397,23 +418,27 @@ fun BeamUnifiedSyncModal(
                                     modifier = Modifier.testTag("sync_modal_enable_mesh_button")
                                 ) {
                                     Text(
-                                        text = if (!isMeshEnabled) "Turn On" else "Peers",
+                                        text = if (!isMeshEnabled) syncStrings.turnOnAction else syncStrings.peersLabel,
                                         style = MaterialTheme.typography.labelMedium
                                     )
                                 }
                             }
+                        }
                         }
 
                         if (isMeshEnabled && directSyncPeers.isNotEmpty() && isSetupPhase) {
                             HorizontalDivider(
                                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                             )
-                            Text(
-                                text = "Target Device:",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            RtlContentBlock(isArabic = syncIsArabic) {
+                                Text(
+                                    text = syncStrings.targetDevice,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth(),
@@ -459,7 +484,7 @@ fun BeamUnifiedSyncModal(
                                                 modifier = Modifier.size(16.dp)
                                             )
                                             Text(
-                                                text = "All Connected Peers (${directSyncPeers.size})",
+                                                text = "${LocalAppStrings.current.allConnectedPeers} (${isolateLtr(directSyncPeers.size.toString())})",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 fontWeight = FontWeight.SemiBold
                                             )
@@ -544,19 +569,24 @@ fun BeamUnifiedSyncModal(
 
                 if (isSetupPhase) {
                     // Setup Phase: 6 Data Attributes + Overwrite Toggles
-                    Text(
-                        text = "Select Data Attributes to Sync",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    val attrStrings = LocalAppStrings.current
+                    val attrIsArabic = LocalIsArabic.current
+                    RtlContentBlock(isArabic = attrIsArabic) {
+                        Text(
+                            text = attrStrings.selectDataAttributesToSync,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
 
                     Spacer(modifier = Modifier.height(8.dp))
 
                     val attributeRows = listOf(
                         SyncFieldRowOption(
                             key = "names",
-                            label = "Names",
+                            label = attrStrings.attrNames,
                             isSelected = syncNames,
                             isForce = forceNames,
                             onToggleSelected = { syncNames = it; if (!it) forceNames = false },
@@ -564,7 +594,7 @@ fun BeamUnifiedSyncModal(
                         ),
                         SyncFieldRowOption(
                             key = "photos",
-                            label = "Item Photos",
+                            label = attrStrings.attrItemPhotos,
                             isSelected = syncPhotos,
                             isForce = forcePhotos,
                             onToggleSelected = { syncPhotos = it; if (!it) forcePhotos = false },
@@ -572,7 +602,7 @@ fun BeamUnifiedSyncModal(
                         ),
                         SyncFieldRowOption(
                             key = "categories",
-                            label = "Categories",
+                            label = attrStrings.categories,
                             isSelected = syncCategories,
                             isForce = forceCategories,
                             onToggleSelected = { syncCategories = it; if (!it) forceCategories = false },
@@ -580,7 +610,7 @@ fun BeamUnifiedSyncModal(
                         ),
                         SyncFieldRowOption(
                             key = "prices",
-                            label = "Prices",
+                            label = attrStrings.attrPrices,
                             isSelected = syncPrices,
                             isForce = forcePrices,
                             onToggleSelected = { syncPrices = it; if (!it) forcePrices = false },
@@ -588,7 +618,7 @@ fun BeamUnifiedSyncModal(
                         ),
                         SyncFieldRowOption(
                             key = "notes",
-                            label = "Notes",
+                            label = attrStrings.notes,
                             isSelected = syncNotes,
                             isForce = forceNotes,
                             onToggleSelected = { syncNotes = it; if (!it) forceNotes = false },
@@ -596,7 +626,7 @@ fun BeamUnifiedSyncModal(
                         ),
                         SyncFieldRowOption(
                             key = "keywords",
-                            label = "Keywords",
+                            label = attrStrings.keywords,
                             isSelected = syncKeywords,
                             isForce = forceKeywords,
                             onToggleSelected = { syncKeywords = it; if (!it) forceKeywords = false },
@@ -604,6 +634,7 @@ fun BeamUnifiedSyncModal(
                         )
                     )
 
+                    RtlContentBlock(isArabic = attrIsArabic) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -636,7 +667,8 @@ fun BeamUnifiedSyncModal(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = 4.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                                        .height(48.dp)
+                                        .padding(start = 4.dp, end = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
@@ -662,12 +694,18 @@ fun BeamUnifiedSyncModal(
                                             text = row.label,
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
 
                                     // Compact Overwrite Toggle
-                                    AnimatedVisibility(visible = row.isSelected) {
+                                    AnimatedVisibility(
+                                        visible = row.isSelected,
+                                        enter = fadeIn(tween(120)),
+                                        exit = fadeOut(tween(100))
+                                    ) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -680,7 +718,7 @@ fun BeamUnifiedSyncModal(
                                                 .testTag("sync_attr_force_${row.key}")
                                         ) {
                                             Text(
-                                                text = "Overwrite",
+                                                text = LocalAppStrings.current.overwriteLabel,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontSize = 11.sp,
                                                 fontWeight = if (row.isForce) FontWeight.Bold else FontWeight.Medium,
@@ -688,7 +726,9 @@ fun BeamUnifiedSyncModal(
                                                     MaterialTheme.colorScheme.primary
                                                 } else {
                                                     MaterialTheme.colorScheme.onSurfaceVariant
-                                                }
+                                                },
+                                                maxLines = 1,
+                                                softWrap = false
                                             )
                                             Switch(
                                                 checked = row.isForce,
@@ -704,6 +744,7 @@ fun BeamUnifiedSyncModal(
                                 }
                             }
                         }
+                    }
                     }
 
                     Spacer(modifier = Modifier.height(6.dp))
@@ -726,18 +767,21 @@ fun BeamUnifiedSyncModal(
                                 .padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+                            val sumStrings = LocalAppStrings.current
+                            val sumIsArabic = LocalIsArabic.current
                             // Transmission Status Header
                             val statusLabel = when (syncProgress.phase) {
-                                CatalogSyncPhase.COMPARING_CATALOGS -> "Calculating Differential Payload..."
-                                CatalogSyncPhase.SENDING_CHUNKS -> "Transmitting Differential Chunks..."
-                                CatalogSyncPhase.AWAITING_RECEIVER_CONFIRMATION -> "Pending Receiver Confirmation"
-                                CatalogSyncPhase.COMPLETED -> "Completed"
-                                CatalogSyncPhase.DECLINED -> "Declined by Receiver"
-                                CatalogSyncPhase.UP_TO_DATE -> "Up to Date (No Differences)"
-                                CatalogSyncPhase.FAILED_DISCONNECTED -> "Transmission Interrupted"
-                                CatalogSyncPhase.IDLE -> "Ready"
+                                CatalogSyncPhase.COMPARING_CATALOGS -> if (sumIsArabic) "جاري مقارنة البيانات…" else "Calculating Differential Payload..."
+                                CatalogSyncPhase.SENDING_CHUNKS -> if (sumIsArabic) "جاري إرسال البيانات…" else "Transmitting Differential Chunks..."
+                                CatalogSyncPhase.AWAITING_RECEIVER_CONFIRMATION -> if (sumIsArabic) "بانتظار موافقة المستلم" else "Pending Receiver Confirmation"
+                                CatalogSyncPhase.COMPLETED -> if (sumIsArabic) "مكتمل" else "Completed"
+                                CatalogSyncPhase.DECLINED -> if (sumIsArabic) "تم الرفض من المستلم" else "Declined by Receiver"
+                                CatalogSyncPhase.UP_TO_DATE -> if (sumIsArabic) "محدّث (لا توجد فروقات)" else "Up to Date (No Differences)"
+                                CatalogSyncPhase.FAILED_DISCONNECTED -> if (sumIsArabic) "انقطع الإرسال" else "Transmission Interrupted"
+                                CatalogSyncPhase.IDLE -> if (sumIsArabic) "جاهز" else "Ready"
                             }
 
+                            RtlContentBlock(isArabic = sumIsArabic) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -745,7 +789,7 @@ fun BeamUnifiedSyncModal(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Transmission Status",
+                                        text = sumStrings.transmissionStatus,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -787,6 +831,7 @@ fun BeamUnifiedSyncModal(
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                     )
                                 }
+                            }
                             }
 
                             if (isBusy) {
@@ -842,13 +887,13 @@ fun BeamUnifiedSyncModal(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "Total Items Sent",
+                                    text = sumStrings.totalItemsSent,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    text = "${syncProgress.totalItemsSentCount} (${syncProgress.newItemsSentCount} new, ${syncProgress.updatedItemsSentCount} updated)",
-                                    fontFamily = JetBrainsMonoFontFamily,
+                                    text = formatSentItemsBreakdown(sumIsArabic, syncProgress.totalItemsSentCount, syncProgress.newItemsSentCount, syncProgress.updatedItemsSentCount),
+                                    fontFamily = if (sumIsArabic) null else JetBrainsMonoFontFamily,
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
@@ -864,7 +909,7 @@ fun BeamUnifiedSyncModal(
                             val transmittedAttrs = activeFieldSelection.selectedFieldLabels()
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    text = "Selected Attributes Transmitted (${transmittedAttrs.size})",
+                                    text = "${sumStrings.selectedAttributesTransmitted} (${isolateLtr(transmittedAttrs.size.toString())})",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -873,7 +918,7 @@ fun BeamUnifiedSyncModal(
                                     text = if (transmittedAttrs.isNotEmpty()) {
                                         transmittedAttrs.joinToString(" • ")
                                     } else {
-                                        "None"
+                                        sumStrings.noneLabel
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Medium,
@@ -885,7 +930,7 @@ fun BeamUnifiedSyncModal(
                             val forceAttrs = activeFieldSelection.forcedFieldLabels()
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    text = "Force Overwrite Flags Applied (${forceAttrs.size})",
+                                    text = "${sumStrings.forceOverwriteFlagsApplied} (${isolateLtr(forceAttrs.size.toString())})",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -894,7 +939,7 @@ fun BeamUnifiedSyncModal(
                                     text = if (forceAttrs.isNotEmpty()) {
                                         forceAttrs.joinToString(" • ")
                                     } else {
-                                        "None (Standard / Fill-empty updates only)"
+                                        if (sumIsArabic) "لا يوجد (تحديث الحقول الفارغة فقط)" else "None (Standard / Fill-empty updates only)"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Medium,
@@ -910,7 +955,7 @@ fun BeamUnifiedSyncModal(
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(
-                                        text = "Per-Device Status",
+                                        text = sumStrings.perDeviceStatus,
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -968,6 +1013,8 @@ fun BeamUnifiedSyncModal(
 
                     Spacer(modifier = Modifier.height(6.dp))
                 }
+                    }
+                    }
                 }
 
                 // Docked Bottom Actions
@@ -982,6 +1029,7 @@ fun BeamUnifiedSyncModal(
                             currentSelection.hasAnySelected &&
                             (totalLocalItems > 0 || totalCategories > 0 || totalKeywordGroups > 0)
 
+                        RtlContentBlock(isArabic = LocalIsArabic.current) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -992,7 +1040,7 @@ fun BeamUnifiedSyncModal(
                                     .weight(1f)
                                     .testTag("close_unified_sync_modal_button")
                             ) {
-                                Text("Cancel")
+                                Text(LocalAppStrings.current.cancel)
                             }
 
                             Button(
@@ -1011,10 +1059,11 @@ fun BeamUnifiedSyncModal(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = if (selectedTargetEndpointId == null) "Sync All" else "Sync Peer",
+                                    text = if (selectedTargetEndpointId == null) LocalAppStrings.current.syncAll else LocalAppStrings.current.syncPeer,
                                     maxLines = 1
                                 )
                             }
+                        }
                         }
                     } else {
                         Row(
@@ -1032,7 +1081,7 @@ fun BeamUnifiedSyncModal(
                                         .fillMaxWidth()
                                         .testTag("cancel_active_unified_sync_button")
                                 ) {
-                                    Text("Cancel Sync", fontWeight = FontWeight.SemiBold)
+                                    Text(LocalAppStrings.current.cancelSync, fontWeight = FontWeight.SemiBold)
                                 }
                             } else {
                                 Button(
@@ -1041,7 +1090,7 @@ fun BeamUnifiedSyncModal(
                                         .fillMaxWidth()
                                         .testTag("done_unified_sync_summary_button")
                                 ) {
-                                    Text(if (syncProgress.phase == CatalogSyncPhase.COMPLETED) "Done" else "Close")
+                                    Text(if (syncProgress.phase == CatalogSyncPhase.COMPLETED) LocalAppStrings.current.done else LocalAppStrings.current.close)
                                 }
                             }
                         }
@@ -1193,18 +1242,25 @@ fun IncomingUnifiedSyncDialog(
                                 modifier = Modifier.size(20.dp)
                             )
                         }
-                        Column {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = if (LocalIsArabic.current) 8.dp else 0.dp),
+                            horizontalAlignment = if (LocalIsArabic.current) Alignment.End else Alignment.Start
+                        ) {
                             Text(
-                                text = "Incoming Sync from ${offer.senderDeviceName}",
+                                text = formatIncomingSyncFrom(LocalIsArabic.current, offer.senderDeviceName),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = if (LocalIsArabic.current) TextAlign.End else TextAlign.Start,
+                                modifier = Modifier.fillMaxWidth()
                             )
                         }
                     }
 
                     IconButton(onClick = onDecline, enabled = !busyApplying) {
-                        Icon(Icons.Default.Close, contentDescription = "Decline")
+                        Icon(Icons.Default.Close, contentDescription = LocalAppStrings.current.declineAction)
                     }
                 }
 
@@ -1251,6 +1307,11 @@ fun IncomingUnifiedSyncDialog(
                                     .padding(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
+                                RtlContentBlock {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
                                 // Summary Row
                                 Row(
                                     modifier = Modifier
@@ -1298,7 +1359,7 @@ fun IncomingUnifiedSyncDialog(
                                                     }
                                                 ) {
                                                     Text(
-                                                        text = if (state.isNewItem) "NEW" else "DIFF",
+                                                        text = if (state.isNewItem) LocalAppStrings.current.newBadge else LocalAppStrings.current.diffBadge,
                                                         style = MaterialTheme.typography.labelSmall,
                                                         fontSize = 9.sp,
                                                         fontWeight = FontWeight.Bold,
@@ -1355,7 +1416,7 @@ fun IncomingUnifiedSyncDialog(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
                                             Text(
-                                                text = "LOCAL",
+                                                text = LocalAppStrings.current.localBadge,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontSize = 10.sp,
                                                 fontWeight = FontWeight.Bold,
@@ -1363,7 +1424,7 @@ fun IncomingUnifiedSyncDialog(
                                                 modifier = Modifier.weight(0.42f)
                                             )
                                             Text(
-                                                text = "INCOMING",
+                                                text = LocalAppStrings.current.incomingBadge,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontSize = 10.sp,
                                                 fontWeight = FontWeight.Bold,
@@ -1460,13 +1521,13 @@ fun IncomingUnifiedSyncDialog(
                                                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                                                             ) {
                                                                 Text(
-                                                                    text = "Item Photo",
+                                                                    text = LocalAppStrings.current.itemPhoto,
                                                                     style = MaterialTheme.typography.labelSmall,
                                                                     fontWeight = FontWeight.Bold
                                                                 )
                                                                 if ("Item Photos" in candidate.forcedFields) {
                                                                     Text(
-                                                                        text = "FORCE",
+                                                                        text = LocalAppStrings.current.forceBadge,
                                                                         style = MaterialTheme.typography.labelSmall,
                                                                         fontSize = 9.sp,
                                                                         fontWeight = FontWeight.Bold,
@@ -1475,8 +1536,9 @@ fun IncomingUnifiedSyncDialog(
                                                                 }
                                                             }
                                                             val localHasPhoto = !local?.imagePath.isNullOrBlank()
+                                                            val photoStrings = LocalAppStrings.current
                                                             Text(
-                                                                text = "Local: ${if (localHasPhoto) "Has Photo" else "No Photo"} → Incoming: New Photo",
+                                                                text = "${photoStrings.localBadge}: ${if (localHasPhoto) photoStrings.hasPhoto else photoStrings.noPhoto} → ${photoStrings.incomingBadge}: ${photoStrings.newPhoto}",
                                                                 style = MaterialTheme.typography.bodySmall,
                                                                 fontSize = 11.sp,
                                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1487,6 +1549,8 @@ fun IncomingUnifiedSyncDialog(
                                             }
                                         }
                                     }
+                                }
+                                }
                                 }
                             }
                         }
@@ -1584,6 +1648,7 @@ fun IncomingUnifiedSyncDialog(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
+                RtlContentBlock(isArabic = LocalIsArabic.current) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1595,7 +1660,7 @@ fun IncomingUnifiedSyncDialog(
                             .weight(1f)
                             .testTag("decline_unified_sync_button")
                     ) {
-                        Text("Decline")
+                        Text(LocalAppStrings.current.declineAction)
                     }
 
                     Button(
@@ -1621,7 +1686,7 @@ fun IncomingUnifiedSyncDialog(
                                 color = MaterialTheme.colorScheme.onPrimary
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Applying...")
+                            Text(LocalAppStrings.current.applyingEllipsis)
                         } else {
                             Icon(
                                 imageVector = Icons.Default.Check,
@@ -1629,9 +1694,10 @@ fun IncomingUnifiedSyncDialog(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Apply ($totalActiveCount)")
+                            Text("${LocalAppStrings.current.apply} (${isolateLtr(totalActiveCount.toString())})")
                         }
                     }
+                }
                 }
             }
         }
@@ -1696,7 +1762,7 @@ private fun SideBySideEditableFieldRow(
                     }
                 ) {
                     Text(
-                        text = if (isForced) "FORCE OVERWRITE" else "SOFT SUGGESTION",
+                        text = if (isForced) LocalAppStrings.current.forceOverwriteTag else LocalAppStrings.current.softSuggestionTag,
                         style = MaterialTheme.typography.labelSmall,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,

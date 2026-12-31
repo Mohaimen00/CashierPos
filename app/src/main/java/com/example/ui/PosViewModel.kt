@@ -24,6 +24,7 @@ import com.example.mesh.SharedBarcodePayload
 import com.example.mesh.UnifiedSyncAppliedItemChange
 import com.example.mesh.UnifiedSyncFieldSelection
 import com.example.mesh.UnifiedSyncOffer
+import com.example.ui.i18n.AppLanguage
 import com.example.ui.managers.BeamTrayState
 import com.example.ui.managers.PosAnalyticsManager
 import com.example.ui.managers.PosBackupManager
@@ -113,7 +114,8 @@ data class CategorySearchShortcut(
 
 data class RootUiState(
     val themePreset: AppThemePreset = AppThemePreset.GRAPHITE,
-    val isLightMode: Boolean = false
+    val isLightMode: Boolean = false,
+    val appLanguage: AppLanguage = AppLanguage.ENGLISH
 )
 
 data class PosUiState(
@@ -232,9 +234,49 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
     private val showDuplicateConfirmFlow = MutableStateFlow(false)
     private val initialCategoryForManagerFlow = MutableStateFlow<CategoryEntity?>(null)
 
+    private val _unlockedSecretThemes = MutableStateFlow(loadUnlockedSecretThemes())
+    val unlockedSecretThemes: StateFlow<Set<AppThemePreset>> = _unlockedSecretThemes.asStateFlow()
+
     private val themePresetFlow = MutableStateFlow(
-        AppThemePreset.fromId(prefs.getString("theme_preset_v2", AppThemePreset.GRAPHITE.id))
+        run {
+            val savedId = prefs.getString("theme_preset_v2", AppThemePreset.GRAPHITE.id)
+            val resolved = AppThemePreset.fromId(savedId)
+            if (savedId != null && savedId != resolved.id) {
+                prefs.edit().putString("theme_preset_v2", resolved.id).apply()
+            }
+            resolved
+        }
     )
+
+    private val effectiveThemePresetFlow = MutableStateFlow(
+        if (themePresetFlow.value == AppThemePreset.RANDOM) {
+            AppThemePreset.availableConcretePresets(_unlockedSecretThemes.value)
+                .randomOrNull() ?: AppThemePreset.GRAPHITE
+        } else {
+            themePresetFlow.value
+        }
+    )
+
+    private fun loadUnlockedSecretThemes(): Set<AppThemePreset> {
+        val raw = prefs.getStringSet("unlocked_secret_themes_v1", emptySet()).orEmpty()
+        return raw.mapNotNull { id ->
+            AppThemePreset.entries.firstOrNull { it.id == id && it.isSecret }
+        }.toSet()
+    }
+
+    private fun unlockSecretTheme(preset: AppThemePreset): Boolean {
+        if (!preset.isSecret) return false
+        val current = _unlockedSecretThemes.value
+        if (preset in current) return false
+        val updated = current + preset
+        _unlockedSecretThemes.value = updated
+        prefs.edit()
+            .putStringSet("unlocked_secret_themes_v1", updated.map { it.id }.toSet())
+            .apply()
+        return true
+    }
+
+    fun unlockRandomTheme(): Boolean = unlockSecretTheme(AppThemePreset.RANDOM)
     private val isLightModeFlow = MutableStateFlow(prefs.getBoolean("is_light_mode", false))
     private val typoMaxCharsFlow = MutableStateFlow(prefs.getInt("search_typo_max_chars", 1).coerceIn(0, 5))
     private val priceEnabledFlow = MutableStateFlow(prefs.getBoolean("price_enabled", false))
@@ -264,12 +306,122 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
     private val autoCheckUpdatesFlow = MutableStateFlow(prefs.getBoolean("auto_check_updates_v1", true))
     val autoCheckUpdates: StateFlow<Boolean> = autoCheckUpdatesFlow.asStateFlow()
 
-    private val isDocsArabicFlow = MutableStateFlow(prefs.getBoolean("docs_language_arabic_v1", false))
-    val isDocsArabic: StateFlow<Boolean> = isDocsArabicFlow.asStateFlow()
+    private val appLanguageFlow = MutableStateFlow(
+        prefs.getString("app_language_v1", null)?.let { AppLanguage.fromCode(it) }
+            ?: if (java.util.Locale.getDefault().language.equals("ar", ignoreCase = true)) {
+                AppLanguage.ARABIC
+            } else {
+                AppLanguage.ENGLISH
+            }
+    )
+    val appLanguage: StateFlow<AppLanguage> = appLanguageFlow.asStateFlow()
 
-    fun setDocsArabic(arabic: Boolean) {
-        isDocsArabicFlow.value = arabic
-        prefs.edit().putBoolean("docs_language_arabic_v1", arabic).apply()
+    fun setAppLanguage(language: AppLanguage) {
+        appLanguageFlow.value = language
+        prefs.edit().putString("app_language_v1", language.code).apply()
+    }
+
+    // --- Lightweight Easter Eggs & Local-Only Personal Scan Milestones ---
+    private val _easterEggEvent = MutableStateFlow<com.example.ui.components.EasterEggTrigger?>(null)
+    val easterEggEvent: StateFlow<com.example.ui.components.EasterEggTrigger?> = _easterEggEvent.asStateFlow()
+
+    fun consumeEasterEggEvent() {
+        _easterEggEvent.value = null
+    }
+
+    private fun computePendingMilestone(): Int? {
+        val localCount = prefs.getInt("local_personal_scan_count_v1", 0)
+        val lastCelebrated = prefs.getInt("last_celebrated_milestone_v1", 0)
+        return com.example.ui.components.PERSONAL_SCAN_MILESTONES
+            .map { it.threshold }
+            .filter { it in (lastCelebrated + 1)..localCount }
+            .maxOrNull()
+    }
+
+    private val _pendingMilestone = MutableStateFlow(computePendingMilestone())
+    val pendingMilestone: StateFlow<Int?> = _pendingMilestone.asStateFlow()
+
+    private fun recordLocalPersonalScan() {
+        val nextCount = prefs.getInt("local_personal_scan_count_v1", 0) + 1
+        prefs.edit().putInt("local_personal_scan_count_v1", nextCount).apply()
+        val lastCelebrated = prefs.getInt("last_celebrated_milestone_v1", 0)
+        val crossed = com.example.ui.components.PERSONAL_SCAN_MILESTONES
+            .map { it.threshold }
+            .filter { it in (lastCelebrated + 1)..nextCount }
+            .maxOrNull()
+        if (crossed != null) {
+            _pendingMilestone.value = crossed
+        }
+    }
+
+    fun acknowledgeMilestone() {
+        val pending = _pendingMilestone.value ?: return
+        val currentLast = prefs.getInt("last_celebrated_milestone_v1", 0)
+        if (pending > currentLast) {
+            prefs.edit().putInt("last_celebrated_milestone_v1", pending).apply()
+        }
+        _pendingMilestone.value = null
+    }
+
+    fun checkNightShiftGreetingEligible(): Boolean {
+        val cal = java.util.Calendar.getInstance()
+        val hour = cal.get(java.util.Calendar.HOUR_OF_DAY)
+        if (hour !in 0..4) return false
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(cal.time)
+        val lastShown = prefs.getString("last_night_shift_greeting_date_v1", null)
+        if (lastShown == today) return false
+        prefs.edit().putString("last_night_shift_greeting_date_v1", today).apply()
+        return true
+    }
+
+    private fun tryTriggerSecretCode(raw: String): Boolean {
+        return when (raw.trim()) {
+            "0707" -> {
+                val newly = unlockSecretTheme(AppThemePreset.MADRID)
+                if (newly) setThemePreset(AppThemePreset.MADRID)
+                _easterEggEvent.value = com.example.ui.components.EasterEggTrigger(
+                    event = com.example.ui.components.EasterEggEvent.REAL_MADRID,
+                    unlockedTheme = if (newly) AppThemePreset.MADRID else null
+                )
+                true
+            }
+            "1010" -> {
+                val newly = unlockSecretTheme(AppThemePreset.BARCA)
+                if (newly) setThemePreset(AppThemePreset.BARCA)
+                _easterEggEvent.value = com.example.ui.components.EasterEggTrigger(
+                    event = com.example.ui.components.EasterEggEvent.BARCELONA,
+                    unlockedTheme = if (newly) AppThemePreset.BARCA else null
+                )
+                true
+            }
+            "2077" -> {
+                val newly = unlockSecretTheme(AppThemePreset.CYBERPUNK)
+                if (newly) setThemePreset(AppThemePreset.CYBERPUNK)
+                _easterEggEvent.value = com.example.ui.components.EasterEggTrigger(
+                    event = com.example.ui.components.EasterEggEvent.NEON_ARCADE,
+                    unlockedTheme = if (newly) AppThemePreset.CYBERPUNK else null
+                )
+                true
+            }
+            "0000000000" -> {
+                ScanSoundPlayer.playCashRegisterChaChing()
+                val newly = unlockSecretTheme(AppThemePreset.RECEIPT)
+                if (newly) setThemePreset(AppThemePreset.RECEIPT)
+                _easterEggEvent.value = com.example.ui.components.EasterEggTrigger(
+                    event = com.example.ui.components.EasterEggEvent.CHA_CHING,
+                    unlockedTheme = if (newly) AppThemePreset.RECEIPT else null
+                )
+                true
+            }
+            "404" -> {
+                ScanSoundPlayer.playActionError()
+                _easterEggEvent.value = com.example.ui.components.EasterEggTrigger(
+                    event = com.example.ui.components.EasterEggEvent.ERROR_404
+                )
+                true
+            }
+            else -> false
+        }
     }
 
     private val _appUpdateState = MutableStateFlow(com.example.util.AppUpdateUiState())
@@ -645,12 +797,14 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
     val analyticsState: StateFlow<com.example.ui.managers.AnalyticsUiSlice> get() = analyticsManager.analyticsStateFlow
 
     val rootState: StateFlow<RootUiState> = combine(
-        themePresetFlow,
-        isLightModeFlow
-    ) { themePreset, isLightMode ->
+        effectiveThemePresetFlow,
+        isLightModeFlow,
+        appLanguageFlow
+    ) { themePreset, isLightMode, appLanguage ->
         RootUiState(
             themePreset = themePreset,
-            isLightMode = isLightMode
+            isLightMode = isLightMode,
+            appLanguage = appLanguage
         )
     }
         .distinctUntilChanged()
@@ -658,8 +812,9 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000L),
             initialValue = RootUiState(
-                themePreset = themePresetFlow.value,
-                isLightMode = isLightModeFlow.value
+                themePreset = effectiveThemePresetFlow.value,
+                isLightMode = isLightModeFlow.value,
+                appLanguage = appLanguageFlow.value
             )
         )
 
@@ -1139,6 +1294,14 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
     fun setThemePreset(preset: AppThemePreset) {
         themePresetFlow.value = preset
         prefs.edit().putString("theme_preset_v2", preset.id).apply()
+        effectiveThemePresetFlow.value = if (preset == AppThemePreset.RANDOM) {
+            val candidates = AppThemePreset.availableConcretePresets(_unlockedSecretThemes.value)
+            val currentEffective = effectiveThemePresetFlow.value
+            val filtered = if (candidates.size > 1) candidates.filter { it != currentEffective } else candidates
+            filtered.randomOrNull() ?: AppThemePreset.GRAPHITE
+        } else {
+            preset
+        }
         ScanSoundPlayer.playSoftClick()
     }
 
@@ -2393,6 +2556,9 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onSubmitSearch() {
         val current = _searchQuery.value.trim()
+        if (tryTriggerSecretCode(current)) {
+            return
+        }
         if (current.length >= 2) {
             recordSearchHistory(current)
         }
@@ -3120,6 +3286,11 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
+        if (!scannerForCreateFlow.value && tryTriggerSecretCode(cleanCode)) {
+            activeModalFlow.value = ActiveModal.NONE
+            return
+        }
+
         ScanSoundPlayer.playScanSuccess()
 
         if (scannerForCreateFlow.value) {
@@ -3129,6 +3300,8 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
             activeModalFlow.value = ActiveModal.CREATE_OR_EDIT
             return
         }
+
+        recordLocalPersonalScan()
 
         val existing = uiState.value.allItems.find { it.barcode == cleanCode }
         if (existing != null) {

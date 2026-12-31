@@ -848,6 +848,94 @@ object ScanSoundPlayer {
         playDeliveryAck()
     }
 
+    private val chaChingPcm: ShortArray by lazy {
+        val totalMs = 520
+        val totalSamples = (SAMPLE_RATE * totalMs) / 1000
+        val buffer = ShortArray(totalSamples)
+        for (i in 0 until totalSamples) {
+            val tMs = (i * 1000.0) / SAMPLE_RATE.toDouble()
+            val tSec = i.toDouble() / SAMPLE_RATE.toDouble()
+            val sample = when {
+                tMs < 75.0 -> {
+                    val env = sin(PI * (tMs / 75.0))
+                    val wave = sin(2.0 * PI * 1175.0 * tSec) * 0.65 +
+                        sin(2.0 * PI * 2349.0 * tSec) * 0.35
+                    wave * env * 0.55
+                }
+                tMs >= 95.0 -> {
+                    val bellMs = tMs - 95.0
+                    val attack = (bellMs / 6.0).coerceIn(0.0, 1.0)
+                    val decay = kotlin.math.exp(-bellMs / 155.0)
+                    val bell = sin(2.0 * PI * 1760.0 * tSec) * 0.55 +
+                        sin(2.0 * PI * 2637.0 * tSec) * 0.30 +
+                        sin(2.0 * PI * 3520.0 * tSec) * 0.15
+                    bell * attack * decay * 0.68
+                }
+                else -> 0.0
+            }
+            buffer[i] = (sample * Short.MAX_VALUE).toInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+        }
+        buffer
+    }
+
+    private val pianoNoteFrequencies = doubleArrayOf(
+        523.25, // C5
+        587.33, // D5
+        659.25, // E5
+        698.46, // F5
+        783.99, // G5
+        880.00, // A5
+        987.77, // B5
+        1046.50 // C6
+    )
+
+    private val pianoNotePcmCache: Array<ShortArray?> = arrayOfNulls(8)
+
+    private fun getPianoNotePcm(noteIndex: Int): ShortArray {
+        val idx = noteIndex.coerceIn(0, pianoNoteFrequencies.lastIndex)
+        pianoNotePcmCache[idx]?.let { return it }
+        val freq = pianoNoteFrequencies[idx]
+        val durationMs = 230
+        val totalSamples = (SAMPLE_RATE * durationMs) / 1000
+        val attackSamples = (SAMPLE_RATE * 6) / 1000
+        val releaseSamples = (SAMPLE_RATE * 35) / 1000
+        val releaseStart = totalSamples - releaseSamples
+        val pcm = ShortArray(totalSamples)
+        for (i in 0 until totalSamples) {
+            val t = i.toDouble() / SAMPLE_RATE.toDouble()
+            val env = when {
+                i < attackSamples -> 0.5 * (1.0 - cos(PI * i.toDouble() / attackSamples.toDouble()))
+                i >= releaseStart -> {
+                    val p = (i - releaseStart).toDouble() / releaseSamples.toDouble()
+                    kotlin.math.exp(-i.toDouble() / (SAMPLE_RATE * 0.11)) * 0.5 * (1.0 + cos(PI * p))
+                }
+                else -> kotlin.math.exp(-i.toDouble() / (SAMPLE_RATE * 0.11))
+            }
+            val wave = sin(2.0 * PI * freq * t) * 0.72 +
+                sin(2.0 * PI * (freq * 2.0) * t) * 0.22 +
+                sin(2.0 * PI * (freq * 3.0) * t) * 0.06
+            pcm[i] = (wave * env * 0.75 * Short.MAX_VALUE).toInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+        }
+        pianoNotePcmCache[idx] = pcm
+        return pcm
+    }
+
+    @Synchronized
+    fun playCashRegisterChaChing() {
+        triggerHapticFeedback(durationMs = 30L, amplitude = 175)
+        if (!soundEffectsEnabled) return
+        playPreloadedPcmOrFallback(chaChingPcm, ToneGenerator.TONE_PROP_ACK, 180)
+    }
+
+    @Synchronized
+    fun playPianoNote(noteIndex: Int) {
+        if (!soundEffectsEnabled) return
+        val pcm = getPianoNotePcm(noteIndex)
+        playPreloadedPcmOrFallback(pcm, ToneGenerator.TONE_PROP_BEEP, 90)
+    }
+
     @Synchronized
     fun release() {
         try {
