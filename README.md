@@ -4,21 +4,22 @@
 
 <p>
   <a href="https://github.com/Mohaimen00/CashierPos/releases/latest">
-    <img src="https://img.shields.io/github/v/release/Mohaimen00/CashierPos?style=for-the-badge&amp;label=Release&amp;labelColor=181C26&amp;color=3B74C4" alt="Latest Release" />
+    <img src="https://img.shields.io/github/v/release/Mohaimen00/CashierPos?style=for-the-badge&amp;label=Release&amp;labelColor=1A1A20&amp;color=2454A6" alt="Latest Release" />
   </a>
   <a href="https://github.com/Mohaimen00/CashierPos/releases">
-    <img src="https://img.shields.io/github/downloads/Mohaimen00/CashierPos/total?style=for-the-badge&amp;label=Downloads&amp;labelColor=181C26&amp;color=248094" alt="Total Downloads" />
+    <img src="https://img.shields.io/github/downloads/Mohaimen00/CashierPos/total?style=for-the-badge&amp;label=Downloads&amp;labelColor=1A1A20&amp;color=16687A" alt="Total Downloads" />
   </a>
-  <img src="https://img.shields.io/badge/Android-7.0%2B-2B8A68?style=for-the-badge&amp;labelColor=181C26&amp;logo=android&amp;logoColor=white" alt="Android 7.0+" />
-  <img src="https://img.shields.io/badge/Data-100%25%20Offline-6A4FB5?style=for-the-badge&amp;labelColor=181C26" alt="100% Offline Data" />
+  <img src="https://img.shields.io/badge/Android-7.0%2B-23694B?style=for-the-badge&amp;labelColor=1A1A20&amp;logo=android&amp;logoColor=white" alt="Android 7.0+" />
+  <img src="https://img.shields.io/badge/Data-100%25%20Offline-5B4199?style=for-the-badge&amp;labelColor=1A1A20" alt="100% Offline Data" />
+  <img src="https://img.shields.io/badge/Languages-EN%20%7C%20%D8%B9%D8%B1%D8%A8%D9%8A-993E28?style=for-the-badge&amp;labelColor=1A1A20" alt="Languages EN and Arabic" />
   <a href="LICENSE">
-    <img src="https://img.shields.io/github/license/Mohaimen00/CashierPos?style=for-the-badge&amp;labelColor=181C26&amp;color=B87A24" alt="GPL-3.0 License" />
+    <img src="https://img.shields.io/github/license/Mohaimen00/CashierPos?style=for-the-badge&amp;labelColor=1A1A20&amp;color=925E12" alt="GPL-3.0 License" />
   </a>
 </p>
 
 <p>
   <a href="https://github.com/Mohaimen00/CashierPos/releases/latest">
-    <img src="https://img.shields.io/badge/Download_Latest_APK-GitHub_Releases-BD3E5E?style=for-the-badge&amp;labelColor=212734&amp;logo=github&amp;logoColor=white" alt="Download Latest APK" />
+    <img src="https://img.shields.io/badge/Download_Latest_APK-GitHub_Releases-963458?style=for-the-badge&amp;labelColor=23232B&amp;logo=github&amp;logoColor=white" alt="Download Latest APK" />
   </a>
 </p>
 
@@ -30,7 +31,7 @@
 
 ## What Is Cashier POS?
 
-**Cashier POS** turns everyday Android phones into fast, offline-first barcode lookup and multi-register assistants for shops and cashiers. Keep your entire product catalog—barcodes, prices, notes, categories, and photos—right on the device, find any item in Arabic, English, or by photo, and beam products between nearby registers with **no internet, no Wi-Fi router, and no cloud accounts**.
+**Cashier POS** turns everyday Android phones into fast, offline-first barcode lookup and multi-register assistants for shops and cashiers—with a full **English &amp; Arabic (`EN | عربي`)** interface. Keep your entire product catalog—barcodes, prices, notes, categories, and photos—right on the device, find any item in Arabic, English, or by photo, and beam products between nearby registers with **no internet, no Wi-Fi router, and no cloud accounts**.
 
 <p align="center">
   <img src="docs/assets/workflow-overview.svg" alt="How Cashier POS Works — Find, Display &amp; Lock, Beam &amp; Sync Offline, Track Shift Stats" width="100%" />
@@ -42,12 +43,22 @@
 
 | | |
 | :--- | :--- |
-| **⚡ Instant Scan &amp; Crisp Display**<br>Stabilized live camera scanning, barcode decoding from saved photos, a dedicated square QR scanner for room/store pairing, and high-contrast barcode rendering. Pull down on any preview to **Scan Lock** it safely, swipe between neighbors, or tap to copy. | **🔍 Smart AR/EN &amp; Visual Search**<br>Typo-tolerant Arabic &amp; English search with numeral normalization, custom synonym groups, quick search history chips, and on-device **photo similarity search**. |
+| **⚡ Instant Scan &amp; Crisp Display**<br>Stabilized live camera scanning, barcode decoding from saved photos, a dedicated square QR scanner for room/store pairing, and high-contrast barcode rendering. Press and hold any barcode card to **boost screen brightness** for easier scanning (auto-restores after release), pull down on any preview to **Scan Lock** it safely, swipe between neighbors, or tap to copy. | **🔍 Smart AR/EN &amp; Visual Search**<br>Typo-tolerant Arabic &amp; English search with numeral normalization, custom synonym groups, quick search history chips, and on-device **photo similarity search**. |
 | **📡 Offline Beam &amp; Beam Tray**<br>Send unsaved codes or notes with **Quick Beam**, target specific registers, or queue multiple items into a **Beam Tray**. Use **Show Mode** for screen-to-scanner handoff, **Save New Only** on receive, and revisit received beam history. | **📊 Wireless Sync &amp; Shift Analytics**<br>Merge selected catalog fields wirelessly in one fast archive. Track daily &amp; weekly scan charts and top items inside your custom **shift hours**, with automatic stats sync on reconnect. |
-| **🧰 Built for Everyday Shifts**<br>Custom accent themes, Dark/Light mode, crisp **Material You** adaptive/monochrome app icon, built-in **English &amp; Arabic guide**, **Smart Photo Loading** for large catalogs, **Recently Deleted** recovery, a **Duplicate Barcode** cleaner, and full Export/Import backups. | **🔄 Zero Lock-In &amp; In-App Updates**<br>Opens straight into **Solo Mode** with zero sign-in or activation lock. Includes optional in-app updates from GitHub Releases with one-tap download &amp; install, an unseen-notes indicator, and always-readable **bilingual (`EN | عربي`) release notes** (auto-checks can be toggled off in **Advanced Settings**). |
+| **🧰 Built for Everyday Shifts**<br>Full **English &amp; Arabic (`EN | عربي`)** UI with auto-matching device language on first launch, bundled **Readex Pro** Arabic typography, RTL content layout with anchored one-handed navigation, and Western `0–9` numerals. Includes **9 curated accent themes** (plus true-black **OLED Black** and medium-tinted Dark/Light surfaces), crisp **Material You** adaptive/monochrome app icon, built-in **English &amp; Arabic guide** (follows app language automatically), **Smart Photo Loading**, **Recently Deleted** recovery, a **Duplicate Barcode** cleaner, and full Export/Import backups. | **🔄 Zero Lock-In &amp; In-App Updates**<br>Opens straight into **Solo Mode** with zero sign-in or activation lock. Includes optional in-app updates from GitHub Releases with one-tap download &amp; install, an unseen-notes indicator, and **bilingual (`EN | عربي`) release notes** that automatically follow the active app language (auto-checks can be toggled off in **Advanced Settings**). |
 
 <p align="center">
   <img src="docs/assets/smart-search-beam.svg" alt="Smart Bilingual Search &amp; Cashier Speed Gestures" width="100%" />
+</p>
+
+---
+
+## Bilingual UI &amp; Curated Themes
+
+Switch smoothly between **English** and **Arabic** in **Settings → Language**—with automatic device-language detection on first launch, crisp **Readex Pro** Arabic typography, natural RTL content alignment, and Western `0–9` numerals—paired with **9 curated themes** across medium-tinted Dark, true-black **OLED Black**, and tonal Daylight modes.
+
+<p align="center">
+  <img src="docs/assets/themes-bilingual.svg" alt="Full English and Arabic UI alongside the 9 curated Cashier POS themes including OLED Black" width="100%" />
 </p>
 
 ---

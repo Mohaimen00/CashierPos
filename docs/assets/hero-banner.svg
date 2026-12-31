@@ -3,49 +3,52 @@
   <desc id="hero-desc">Offline-first Android barcode catalog and multi-register peer-to-peer POS companion.</desc>
   <defs>
     <linearGradient id="bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#101218" />
-      <stop offset="100%" stop-color="#151922" />
+      <stop offset="0%" stop-color="#121216" />
+      <stop offset="100%" stop-color="#17171D" />
     </linearGradient>
     <radialGradient id="calm-ambient" cx="88%" cy="18%" r="42%">
-      <stop offset="0%" stop-color="#5A93E6" stop-opacity="0.06" />
-      <stop offset="100%" stop-color="#5A93E6" stop-opacity="0" />
+      <stop offset="0%" stop-color="#79A8F2" stop-opacity="0.07" />
+      <stop offset="100%" stop-color="#79A8F2" stop-opacity="0" />
     </radialGradient>
     <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
-      <circle cx="2" cy="2" r="1" fill="#333B4D" fill-opacity="0.28" />
+      <circle cx="2" cy="2" r="1" fill="#343440" fill-opacity="0.32" />
     </pattern>
     <linearGradient id="icon-bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#1D222E" />
-      <stop offset="100%" stop-color="#141821" />
+      <stop offset="0%" stop-color="#23232B" />
+      <stop offset="100%" stop-color="#141419" />
     </linearGradient>
   </defs>
 
   <!-- Outer card -->
-  <rect x="1" y="1" width="1198" height="318" rx="20" fill="url(#bg-grad)" stroke="#333B4D" stroke-width="1.5" />
+  <rect x="1" y="1" width="1198" height="318" rx="20" fill="url(#bg-grad)" stroke="#343440" stroke-width="1.5" />
   <rect x="1" y="1" width="1198" height="318" rx="20" fill="url(#dots)" />
   <rect x="1" y="1" width="1198" height="318" rx="20" fill="url(#calm-ambient)" />
 
-  <!-- Top-right calm theme swatch bar -->
-  <g transform="translate(888, 24)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
-    <rect x="0" y="0" width="276" height="28" rx="14" fill="#181C26" stroke="#2B3242" stroke-width="1" />
-    <circle cx="18" cy="14" r="4.5" fill="#DCE4EE" />
-    <circle cx="32" cy="14" r="4.5" fill="#5A93E6" />
-    <circle cx="46" cy="14" r="4.5" fill="#3EB489" />
-    <circle cx="60" cy="14" r="4.5" fill="#9B7CEB" />
-    <circle cx="74" cy="14" r="4.5" fill="#E05A78" />
-    <circle cx="88" cy="14" r="4.5" fill="#E2A23B" />
-    <text x="103" y="18" font-size="11" font-weight="500" fill="#9BA4B5">10 Accent Themes · Dark &amp; Light</text>
+  <!-- Top-right calm 9-theme swatch bar -->
+  <g transform="translate(818, 24)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+    <rect x="0" y="0" width="346" height="28" rx="14" fill="#1A1A20" stroke="#2E2E3A" stroke-width="1" />
+    <circle cx="18" cy="14" r="4.5" fill="#DCE2EC" />
+    <circle cx="32" cy="14" r="4.5" fill="#000000" stroke="#737380" stroke-width="1.2" />
+    <circle cx="46" cy="14" r="4.5" fill="#B098F0" />
+    <circle cx="60" cy="14" r="4.5" fill="#79A8F2" />
+    <circle cx="74" cy="14" r="4.5" fill="#6EC4D4" />
+    <circle cx="88" cy="14" r="4.5" fill="#7CC8A4" />
+    <circle cx="102" cy="14" r="4.5" fill="#E8B968" />
+    <circle cx="116" cy="14" r="4.5" fill="#E08C75" />
+    <circle cx="130" cy="14" r="4.5" fill="#E08BA8" />
+    <text x="145" y="18" font-size="11" font-weight="500" fill="#A6A6B2">9 Themes · OLED · Dark &amp; Light</text>
   </g>
 
   <!-- Decorative subtle concentric rings -->
-  <circle cx="1110" cy="180" r="138" fill="none" stroke="#2B3242" stroke-width="1" stroke-dasharray="5 8" opacity="0.6" />
-  <circle cx="1110" cy="180" r="88" fill="none" stroke="#2B3242" stroke-width="1" opacity="0.45" />
+  <circle cx="1110" cy="180" r="138" fill="none" stroke="#2E2E3A" stroke-width="1" stroke-dasharray="5 8" opacity="0.65" />
+  <circle cx="1110" cy="180" r="88" fill="none" stroke="#2E2E3A" stroke-width="1" opacity="0.45" />
 
-  <!-- App Icon Vector (left) — calm Muted Rose accent, no glow -->
+  <!-- App Icon Vector (left) — current Muted Rose accent, no glow -->
   <g transform="translate(74, 62)">
-    <rect x="0" y="0" width="196" height="196" rx="38" fill="url(#icon-bg)" stroke="#333B4D" stroke-width="1.5" />
+    <rect x="0" y="0" width="196" height="196" rx="38" fill="url(#icon-bg)" stroke="#343440" stroke-width="1.5" />
 
     <!-- Barcode bars -->
-    <g fill="#F1F5F9">
+    <g fill="#ECECF0">
       <rect x="46" y="48" width="9" height="100" rx="1.5" />
       <rect x="61" y="48" width="3.5" height="100" rx="1" />
       <rect x="69" y="48" width="3" height="100" rx="1" />
@@ -57,53 +60,53 @@
       <rect x="141" y="48" width="10" height="100" rx="1.5" />
     </g>
 
-    <!-- Corner viewfinder brackets (calm Muted Rose) -->
-    <g fill="none" stroke="#E05A78" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Corner viewfinder brackets (Muted Rose) -->
+    <g fill="none" stroke="#E08BA8" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">
       <path d="M 24 64 L 24 38 Q 24 24 38 24 L 64 24" />
       <path d="M 132 24 L 158 24 Q 172 24 172 38 L 172 64" />
       <path d="M 24 132 L 24 158 Q 24 172 38 172 L 64 172" />
       <path d="M 132 172 L 158 172 Q 172 172 172 158 L 172 132" />
     </g>
 
-    <!-- Clean solid scan line (calm Muted Rose) -->
-    <rect x="18" y="95.5" width="160" height="5" rx="2.5" fill="#E05A78" />
-    <rect x="22" y="97" width="152" height="2" rx="1" fill="#FCE4EC" opacity="0.65" />
+    <!-- Clean solid scan line (Muted Rose) -->
+    <rect x="18" y="95.5" width="160" height="5" rx="2.5" fill="#E08BA8" />
+    <rect x="22" y="97" width="152" height="2" rx="1" fill="#FDE2EC" opacity="0.65" />
   </g>
 
   <!-- Right-side copy -->
   <g transform="translate(316, 66)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
     <!-- Eyebrow badge -->
-    <rect x="0" y="0" width="322" height="28" rx="14" fill="#212734" stroke="#333B4D" stroke-width="1" />
-    <circle cx="16" cy="14" r="4" fill="#E05A78" />
-    <text x="29" y="18.5" font-size="11.5" font-weight="600" letter-spacing="1" fill="#9BA4B5">ANDROID BARCODE CATALOG &amp; P2P POS</text>
+    <rect x="0" y="0" width="322" height="28" rx="14" fill="#23232B" stroke="#343440" stroke-width="1" />
+    <circle cx="16" cy="14" r="4" fill="#E08BA8" />
+    <text x="29" y="18.5" font-size="11.5" font-weight="600" letter-spacing="1" fill="#A6A6B2">ANDROID BARCODE CATALOG &amp; P2P POS</text>
 
     <!-- Main Title -->
-    <text x="0" y="92" font-size="58" font-weight="700" letter-spacing="-1.2" fill="#F1F5F9">Cashier POS</text>
+    <text x="0" y="92" font-size="58" font-weight="700" letter-spacing="-1.2" fill="#ECECF0">Cashier POS</text>
 
     <!-- Subtitle -->
-    <text x="0" y="130" font-size="20" font-weight="400" fill="#9BA4B5">Offline-first barcode catalog &amp; multi-register sync — no cloud, no router, no accounts.</text>
+    <text x="0" y="130" font-size="20" font-weight="400" fill="#A6A6B2">Offline-first barcode catalog &amp; multi-register sync — no cloud, no router, no accounts.</text>
 
     <!-- 4 Calm Feature Pills -->
     <g transform="translate(0, 158)">
-      <!-- Pill 1: 100% Offline Data (Sage Green) -->
-      <rect x="0" y="0" width="178" height="36" rx="18" fill="#181C26" stroke="#333B4D" stroke-width="1" />
-      <circle cx="20" cy="18" r="4.5" fill="#3EB489" />
-      <text x="34" y="23" font-size="13.5" font-weight="500" fill="#F1F5F9">100% Offline Data</text>
+      <!-- Pill 1: 100% Offline Data (Sage Emerald) -->
+      <rect x="0" y="0" width="178" height="36" rx="18" fill="#1A1A20" stroke="#343440" stroke-width="1" />
+      <circle cx="20" cy="18" r="4.5" fill="#7CC8A4" />
+      <text x="34" y="23" font-size="13.5" font-weight="500" fill="#ECECF0">100% Offline Data</text>
 
-      <!-- Pill 2: AR / EN Smart Search (Slate Blue) -->
-      <rect x="192" y="0" width="198" height="36" rx="18" fill="#181C26" stroke="#333B4D" stroke-width="1" />
-      <circle cx="212" cy="18" r="4.5" fill="#5A93E6" />
-      <text x="226" y="23" font-size="13.5" font-weight="500" fill="#F1F5F9">AR / EN Smart Search</text>
+      <!-- Pill 2: Full EN / عربي UI (Royal Cobalt) -->
+      <rect x="192" y="0" width="178" height="36" rx="18" fill="#1A1A20" stroke="#343440" stroke-width="1" />
+      <circle cx="212" cy="18" r="4.5" fill="#79A8F2" />
+      <text x="226" y="23" font-size="13.5" font-weight="500" fill="#ECECF0">Full EN / عربي UI</text>
 
       <!-- Pill 3: Offline P2P Mesh (Muted Rose) -->
-      <rect x="404" y="0" width="178" height="36" rx="18" fill="#181C26" stroke="#333B4D" stroke-width="1" />
-      <circle cx="424" cy="18" r="4.5" fill="#E05A78" />
-      <text x="438" y="23" font-size="13.5" font-weight="500" fill="#F1F5F9">Offline P2P Mesh</text>
+      <rect x="384" y="0" width="178" height="36" rx="18" fill="#1A1A20" stroke="#343440" stroke-width="1" />
+      <circle cx="404" cy="18" r="4.5" fill="#E08BA8" />
+      <text x="418" y="23" font-size="13.5" font-weight="500" fill="#ECECF0">Offline P2P Mesh</text>
 
-      <!-- Pill 4: Zero Sign-In (Warm Sand) -->
-      <rect x="596" y="0" width="142" height="36" rx="18" fill="#181C26" stroke="#333B4D" stroke-width="1" />
-      <circle cx="616" cy="18" r="4.5" fill="#E2A23B" />
-      <text x="630" y="23" font-size="13.5" font-weight="500" fill="#F1F5F9">Zero Sign-In</text>
+      <!-- Pill 4: Zero Sign-In (Amber Gold) -->
+      <rect x="576" y="0" width="142" height="36" rx="18" fill="#1A1A20" stroke="#343440" stroke-width="1" />
+      <circle cx="596" cy="18" r="4.5" fill="#E8B968" />
+      <text x="610" y="23" font-size="13.5" font-weight="500" fill="#ECECF0">Zero Sign-In</text>
     </g>
   </g>
 </svg>

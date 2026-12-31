@@ -3,168 +3,168 @@
   <desc id="mesh-desc">Comparison diagram of Solo Mode, Peer Room, and Managed Store offline peer-to-peer sync modes.</desc>
   <defs>
     <linearGradient id="mesh-bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#101218" />
-      <stop offset="100%" stop-color="#151922" />
+      <stop offset="0%" stop-color="#121216" />
+      <stop offset="100%" stop-color="#17171D" />
     </linearGradient>
   </defs>
 
   <!-- Outer container -->
-  <rect x="1" y="1" width="1198" height="414" rx="20" fill="url(#mesh-bg)" stroke="#333B4D" stroke-width="1.5" />
+  <rect x="1" y="1" width="1198" height="414" rx="20" fill="url(#mesh-bg)" stroke="#343440" stroke-width="1.5" />
 
   <!-- Section header -->
   <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
-    <circle cx="44" cy="36" r="3.5" fill="#5A93E6" />
-    <text x="58" y="40.5" font-size="12.5" font-weight="600" letter-spacing="1.4" fill="#9BA4B5">OFFLINE MULTI-REGISTER SYNC — CHOOSE YOUR MODE</text>
-    <text x="1164" y="40.5" text-anchor="end" font-size="12" font-weight="500" fill="#6E778A">Bluetooth + Wi-Fi Direct · No Router</text>
+    <circle cx="44" cy="36" r="3.5" fill="#79A8F2" />
+    <text x="58" y="40.5" font-size="12.5" font-weight="600" letter-spacing="1.4" fill="#A6A6B2">OFFLINE MULTI-REGISTER SYNC — CHOOSE YOUR MODE</text>
+    <text x="1164" y="40.5" text-anchor="end" font-size="12" font-weight="500" fill="#737380">Bluetooth + Wi-Fi Direct · No Router</text>
   </g>
 
-  <!-- MODE 1: SOLO MODE (Sage Green) -->
+  <!-- MODE 1: SOLO MODE (Sage Emerald) -->
   <g transform="translate(30, 62)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
-    <rect x="0" y="0" width="364" height="292" rx="16" fill="#181C26" stroke="#2B3242" stroke-width="1.2" />
-    <rect x="16" y="0" width="332" height="3" rx="1.5" fill="#3EB489" />
+    <rect x="0" y="0" width="364" height="292" rx="16" fill="#1A1A20" stroke="#2E2E3A" stroke-width="1.2" />
+    <rect x="16" y="0" width="332" height="3" rx="1.5" fill="#7CC8A4" />
 
     <!-- Header -->
-    <text x="24" y="34" font-size="20" font-weight="700" fill="#F1F5F9">Solo Mode</text>
-    <rect x="234" y="16" width="106" height="24" rx="12" fill="#16362B" stroke="#3EB489" stroke-opacity="0.35" stroke-width="1" />
-    <text x="287" y="32" text-anchor="middle" font-size="10.5" font-weight="600" fill="#D6F5E8">INSTANT START</text>
+    <text x="24" y="34" font-size="20" font-weight="700" fill="#ECECF0">Solo Mode</text>
+    <rect x="234" y="16" width="106" height="24" rx="12" fill="#1D3A2D" stroke="#7CC8A4" stroke-opacity="0.35" stroke-width="1" />
+    <text x="287" y="32" text-anchor="middle" font-size="10.5" font-weight="600" fill="#DAF7E9">INSTANT START</text>
 
     <!-- Diagram stage -->
-    <rect x="20" y="52" width="324" height="132" rx="12" fill="#12151C" stroke="#2B3242" stroke-width="1" />
+    <rect x="20" y="52" width="324" height="132" rx="12" fill="#141419" stroke="#2E2E3A" stroke-width="1" />
     <!-- Subtle halo -->
-    <circle cx="182" cy="112" r="44" fill="#16362B" fill-opacity="0.35" stroke="#3EB489" stroke-opacity="0.22" stroke-width="1" stroke-dasharray="4 4" />
+    <circle cx="182" cy="112" r="44" fill="#1D3A2D" fill-opacity="0.38" stroke="#7CC8A4" stroke-opacity="0.25" stroke-width="1" stroke-dasharray="4 4" />
     <!-- Single Phone -->
-    <rect x="160" y="76" width="44" height="72" rx="8" fill="#181C26" stroke="#3EB489" stroke-width="2" />
-    <line x1="175" y1="83" x2="189" y2="83" stroke="#6E778A" stroke-width="2" stroke-linecap="round" />
+    <rect x="160" y="76" width="44" height="72" rx="8" fill="#1A1A20" stroke="#7CC8A4" stroke-width="2" />
+    <line x1="175" y1="83" x2="189" y2="83" stroke="#737380" stroke-width="2" stroke-linecap="round" />
     <!-- Tiny barcode bars on phone screen -->
-    <rect x="170" y="96" width="3" height="22" fill="#F1F5F9" rx="0.5" />
-    <rect x="175" y="96" width="2" height="22" fill="#F1F5F9" rx="0.5" />
-    <rect x="179" y="96" width="4" height="22" fill="#F1F5F9" rx="0.5" />
-    <rect x="185" y="96" width="2" height="22" fill="#F1F5F9" rx="0.5" />
-    <rect x="189" y="96" width="4" height="22" fill="#F1F5F9" rx="0.5" />
-    <line x1="168" y1="107" x2="196" y2="107" stroke="#3EB489" stroke-width="1.6" />
+    <rect x="170" y="96" width="3" height="22" fill="#ECECF0" rx="0.5" />
+    <rect x="175" y="96" width="2" height="22" fill="#ECECF0" rx="0.5" />
+    <rect x="179" y="96" width="4" height="22" fill="#ECECF0" rx="0.5" />
+    <rect x="185" y="96" width="2" height="22" fill="#ECECF0" rx="0.5" />
+    <rect x="189" y="96" width="4" height="22" fill="#ECECF0" rx="0.5" />
+    <line x1="168" y1="107" x2="196" y2="107" stroke="#7CC8A4" stroke-width="1.6" />
     <!-- Calm check badge -->
-    <circle cx="204" cy="80" r="10" fill="#3EB489" />
-    <polyline points="199.5,80 202.8,83.2 208.8,76.8" fill="none" stroke="#101218" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+    <circle cx="204" cy="80" r="10" fill="#7CC8A4" />
+    <polyline points="199.5,80 202.8,83.2 208.8,76.8" fill="none" stroke="#121216" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
     <!-- Label pill -->
-    <rect x="114" y="156" width="136" height="20" rx="10" fill="#16362B" />
-    <text x="182" y="170" text-anchor="middle" font-size="10.5" font-weight="500" fill="#D6F5E8">No Sign-In · No Setup</text>
+    <rect x="114" y="156" width="136" height="20" rx="10" fill="#1D3A2D" />
+    <text x="182" y="170" text-anchor="middle" font-size="10.5" font-weight="500" fill="#DAF7E9">No Sign-In · No Setup</text>
 
     <!-- Bullet points -->
-    <g font-size="13" fill="#9BA4B5">
-      <circle cx="30" cy="208" r="3" fill="#3EB489" />
+    <g font-size="13" fill="#A6A6B2">
+      <circle cx="30" cy="208" r="3" fill="#7CC8A4" />
       <text x="42" y="212.5">Full catalog, search &amp; shift analytics</text>
-      <circle cx="30" cy="234" r="3" fill="#3EB489" />
+      <circle cx="30" cy="234" r="3" fill="#7CC8A4" />
       <text x="42" y="238.5">Local Export / Import backup files</text>
-      <circle cx="30" cy="260" r="3" fill="#3EB489" />
+      <circle cx="30" cy="260" r="3" fill="#7CC8A4" />
       <text x="42" y="264.5">Zero network or pairing required</text>
     </g>
   </g>
 
-  <!-- MODE 2: PEER ROOM (Slate Blue) -->
+  <!-- MODE 2: PEER ROOM (Royal Cobalt) -->
   <g transform="translate(418, 62)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
-    <rect x="0" y="0" width="364" height="292" rx="16" fill="#181C26" stroke="#2B3242" stroke-width="1.2" />
-    <rect x="16" y="0" width="332" height="3" rx="1.5" fill="#5A93E6" />
+    <rect x="0" y="0" width="364" height="292" rx="16" fill="#1A1A20" stroke="#2E2E3A" stroke-width="1.2" />
+    <rect x="16" y="0" width="332" height="3" rx="1.5" fill="#79A8F2" />
 
     <!-- Header -->
-    <text x="24" y="34" font-size="20" font-weight="700" fill="#F1F5F9">Peer Room</text>
-    <rect x="220" y="16" width="120" height="24" rx="12" fill="#1A2D4A" stroke="#5A93E6" stroke-opacity="0.35" stroke-width="1" />
-    <text x="280" y="32" text-anchor="middle" font-size="10.5" font-weight="600" fill="#DCEBFE">EQUAL CASHIERS</text>
+    <text x="24" y="34" font-size="20" font-weight="700" fill="#ECECF0">Peer Room</text>
+    <rect x="220" y="16" width="120" height="24" rx="12" fill="#1E2F4A" stroke="#79A8F2" stroke-opacity="0.35" stroke-width="1" />
+    <text x="280" y="32" text-anchor="middle" font-size="10.5" font-weight="600" fill="#E0ECFF">EQUAL CASHIERS</text>
 
     <!-- Diagram stage -->
-    <rect x="20" y="52" width="324" height="132" rx="12" fill="#12151C" stroke="#2B3242" stroke-width="1" />
+    <rect x="20" y="52" width="324" height="132" rx="12" fill="#141419" stroke="#2E2E3A" stroke-width="1" />
     <!-- Triangle P2P links -->
-    <line x1="182" y1="78" x2="106" y2="146" stroke="#5A93E6" stroke-width="1.8" stroke-opacity="0.65" />
-    <line x1="182" y1="78" x2="258" y2="146" stroke="#5A93E6" stroke-width="1.8" stroke-opacity="0.65" />
-    <line x1="106" y1="146" x2="258" y2="146" stroke="#5A93E6" stroke-width="1.8" stroke-opacity="0.65" />
+    <line x1="182" y1="78" x2="106" y2="146" stroke="#79A8F2" stroke-width="1.8" stroke-opacity="0.65" />
+    <line x1="182" y1="78" x2="258" y2="146" stroke="#79A8F2" stroke-width="1.8" stroke-opacity="0.65" />
+    <line x1="106" y1="146" x2="258" y2="146" stroke="#79A8F2" stroke-width="1.8" stroke-opacity="0.65" />
 
     <!-- Phone Top -->
-    <rect x="167" y="60" width="30" height="42" rx="6" fill="#181C26" stroke="#5A93E6" stroke-width="1.8" />
-    <line x1="176" y1="66" x2="188" y2="66" stroke="#6E778A" stroke-width="1.5" stroke-linecap="round" />
-    <circle cx="182" cy="83" r="3" fill="#7EB0F2" />
+    <rect x="167" y="60" width="30" height="42" rx="6" fill="#1A1A20" stroke="#79A8F2" stroke-width="1.8" />
+    <line x1="176" y1="66" x2="188" y2="66" stroke="#737380" stroke-width="1.5" stroke-linecap="round" />
+    <circle cx="182" cy="83" r="3" fill="#9BBFF6" />
 
     <!-- Phone Bottom-Left -->
-    <rect x="91" y="126" width="30" height="42" rx="6" fill="#181C26" stroke="#5A93E6" stroke-width="1.8" />
-    <line x1="100" y1="132" x2="112" y2="132" stroke="#6E778A" stroke-width="1.5" stroke-linecap="round" />
-    <circle cx="106" cy="149" r="3" fill="#7EB0F2" />
+    <rect x="91" y="126" width="30" height="42" rx="6" fill="#1A1A20" stroke="#79A8F2" stroke-width="1.8" />
+    <line x1="100" y1="132" x2="112" y2="132" stroke="#737380" stroke-width="1.5" stroke-linecap="round" />
+    <circle cx="106" cy="149" r="3" fill="#9BBFF6" />
 
     <!-- Phone Bottom-Right -->
-    <rect x="243" y="126" width="30" height="42" rx="6" fill="#181C26" stroke="#5A93E6" stroke-width="1.8" />
-    <line x1="252" y1="132" x2="264" y2="132" stroke="#6E778A" stroke-width="1.5" stroke-linecap="round" />
-    <circle cx="258" cy="149" r="3" fill="#7EB0F2" />
+    <rect x="243" y="126" width="30" height="42" rx="6" fill="#1A1A20" stroke="#79A8F2" stroke-width="1.8" />
+    <line x1="252" y1="132" x2="264" y2="132" stroke="#737380" stroke-width="1.5" stroke-linecap="round" />
+    <circle cx="258" cy="149" r="3" fill="#9BBFF6" />
 
     <!-- Central QR Room Code pill -->
-    <rect x="115" y="111" width="134" height="22" rx="11" fill="#1A2D4A" stroke="#5A93E6" stroke-opacity="0.55" stroke-width="1" />
-    <text x="182" y="126" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" font-weight="600" fill="#DCEBFE">QR · XXXX-XXXX-XXXX</text>
+    <rect x="115" y="111" width="134" height="22" rx="11" fill="#1E2F4A" stroke="#79A8F2" stroke-opacity="0.55" stroke-width="1" />
+    <text x="182" y="126" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" font-weight="600" fill="#E0ECFF">QR · XXXX-XXXX-XXXX</text>
 
     <!-- Bullet points -->
-    <g font-size="13" fill="#9BA4B5">
-      <circle cx="30" cy="208" r="3" fill="#5A93E6" />
+    <g font-size="13" fill="#A6A6B2">
+      <circle cx="30" cy="208" r="3" fill="#79A8F2" />
       <text x="42" y="212.5">Shared isolated 12-char room code</text>
-      <circle cx="30" cy="234" r="3" fill="#5A93E6" />
+      <circle cx="30" cy="234" r="3" fill="#79A8F2" />
       <text x="42" y="238.5">Equal beaming &amp; wireless catalog sync</text>
-      <circle cx="30" cy="260" r="3" fill="#5A93E6" />
+      <circle cx="30" cy="260" r="3" fill="#79A8F2" />
       <text x="42" y="264.5">No admin hierarchy or PIN needed</text>
     </g>
   </g>
 
-  <!-- MODE 3: MANAGED STORE (Muted Rose + Warm Sand + Ocean Mist) -->
+  <!-- MODE 3: MANAGED STORE (Muted Rose + Amber Gold + Ocean Teal) -->
   <g transform="translate(806, 62)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
-    <rect x="0" y="0" width="364" height="292" rx="16" fill="#181C26" stroke="#2B3242" stroke-width="1.2" />
-    <rect x="16" y="0" width="332" height="3" rx="1.5" fill="#E05A78" />
+    <rect x="0" y="0" width="364" height="292" rx="16" fill="#1A1A20" stroke="#2E2E3A" stroke-width="1.2" />
+    <rect x="16" y="0" width="332" height="3" rx="1.5" fill="#E08BA8" />
 
     <!-- Header -->
-    <text x="24" y="34" font-size="20" font-weight="700" fill="#F1F5F9">Managed Store</text>
-    <rect x="210" y="16" width="130" height="24" rx="12" fill="#3D1C27" stroke="#E05A78" stroke-opacity="0.35" stroke-width="1" />
-    <text x="275" y="32" text-anchor="middle" font-size="10.5" font-weight="600" fill="#FCE4EC">MULTI-ADMIN HUB</text>
+    <text x="24" y="34" font-size="20" font-weight="700" fill="#ECECF0">Managed Store</text>
+    <rect x="210" y="16" width="130" height="24" rx="12" fill="#42222E" stroke="#E08BA8" stroke-opacity="0.35" stroke-width="1" />
+    <text x="275" y="32" text-anchor="middle" font-size="10.5" font-weight="600" fill="#FDE2EC">MULTI-ADMIN HUB</text>
 
     <!-- Diagram stage -->
-    <rect x="20" y="52" width="324" height="132" rx="12" fill="#12151C" stroke="#2B3242" stroke-width="1" />
+    <rect x="20" y="52" width="324" height="132" rx="12" fill="#141419" stroke="#2E2E3A" stroke-width="1" />
 
     <!-- Clean Solid Muted Rose Star links (Admin Hub -> Cashiers, no glow) -->
-    <line x1="176" y1="90" x2="96" y2="144" stroke="#E05A78" stroke-width="2" stroke-opacity="0.85" />
-    <line x1="188" y1="90" x2="268" y2="144" stroke="#E05A78" stroke-width="2" stroke-opacity="0.85" />
+    <line x1="176" y1="90" x2="96" y2="144" stroke="#E08BA8" stroke-width="2" stroke-opacity="0.85" />
+    <line x1="188" y1="90" x2="268" y2="144" stroke="#E08BA8" stroke-width="2" stroke-opacity="0.85" />
 
-    <!-- Dashed Ocean Mist Direct Fallback link (Cashier <-> Cashier) -->
-    <line x1="112" y1="150" x2="252" y2="150" stroke="#3AAEC2" stroke-width="1.8" stroke-dasharray="5 5" />
+    <!-- Dashed Ocean Teal Direct Fallback link (Cashier <-> Cashier) -->
+    <line x1="112" y1="150" x2="252" y2="150" stroke="#6EC4D4" stroke-width="1.8" stroke-dasharray="5 5" />
 
-    <!-- Admin Hub Phone (top, Warm Sand) -->
-    <rect x="165" y="59" width="34" height="45" rx="7" fill="#181C26" stroke="#E2A23B" stroke-width="2" />
+    <!-- Admin Hub Phone (top, Amber Gold) -->
+    <rect x="165" y="59" width="34" height="45" rx="7" fill="#1A1A20" stroke="#E8B968" stroke-width="2" />
     <!-- Mini shield on admin screen -->
-    <path d="M 182 70 L 190 73.5 L 190 80.5 Q 190 87 182 90.5 Q 174 87 174 80.5 L 174 73.5 Z" fill="#3A2913" stroke="#E2A23B" stroke-width="1.4" />
+    <path d="M 182 70 L 190 73.5 L 190 80.5 Q 190 87 182 90.5 Q 174 87 174 80.5 L 174 73.5 Z" fill="#3D3019" stroke="#E8B968" stroke-width="1.4" />
     <!-- PIN + Signed Keys pill beside hub -->
-    <rect x="210" y="64" width="118" height="22" rx="11" fill="#3A2913" stroke="#E2A23B" stroke-opacity="0.4" stroke-width="1" />
-    <text x="269" y="78.5" text-anchor="middle" font-size="9.5" font-weight="600" fill="#FDEFD2">PIN + Signed Keys</text>
+    <rect x="210" y="64" width="118" height="22" rx="11" fill="#3D3019" stroke="#E8B968" stroke-opacity="0.4" stroke-width="1" />
+    <text x="269" y="78.5" text-anchor="middle" font-size="9.5" font-weight="600" fill="#FDF0D5">PIN + Signed Keys</text>
 
     <!-- Cashier Phone Left -->
-    <rect x="81" y="126" width="30" height="42" rx="6" fill="#181C26" stroke="#E05A78" stroke-width="1.8" />
-    <line x1="90" y1="132" x2="102" y2="132" stroke="#6E778A" stroke-width="1.5" stroke-linecap="round" />
-    <circle cx="96" cy="149" r="3" fill="#EB839A" />
+    <rect x="81" y="126" width="30" height="42" rx="6" fill="#1A1A20" stroke="#E08BA8" stroke-width="1.8" />
+    <line x1="90" y1="132" x2="102" y2="132" stroke="#737380" stroke-width="1.5" stroke-linecap="round" />
+    <circle cx="96" cy="149" r="3" fill="#EAABC0" />
 
     <!-- Cashier Phone Right -->
-    <rect x="253" y="126" width="30" height="42" rx="6" fill="#181C26" stroke="#E05A78" stroke-width="1.8" />
-    <line x1="262" y1="132" x2="274" y2="132" stroke="#6E778A" stroke-width="1.5" stroke-linecap="round" />
-    <circle cx="268" cy="149" r="3" fill="#EB839A" />
+    <rect x="253" y="126" width="30" height="42" rx="6" fill="#1A1A20" stroke="#E08BA8" stroke-width="1.8" />
+    <line x1="262" y1="132" x2="274" y2="132" stroke="#737380" stroke-width="1.5" stroke-linecap="round" />
+    <circle cx="268" cy="149" r="3" fill="#EAABC0" />
 
-    <!-- Fallback label pill (Ocean Mist) -->
-    <rect x="115" y="159" width="134" height="19" rx="9.5" fill="#14323B" stroke="#3AAEC2" stroke-opacity="0.4" stroke-width="1" />
-    <text x="182" y="172" text-anchor="middle" font-size="9.2" font-weight="500" fill="#D4F2F8">Auto Direct Fallback (~2.5s)</text>
+    <!-- Fallback label pill (Ocean Teal) -->
+    <rect x="115" y="159" width="134" height="19" rx="9.5" fill="#18373F" stroke="#6EC4D4" stroke-opacity="0.4" stroke-width="1" />
+    <text x="182" y="172" text-anchor="middle" font-size="9.2" font-weight="500" fill="#D8F5FA">Auto Direct Fallback (~2.5s)</text>
 
     <!-- Bullet points -->
-    <g font-size="13" fill="#9BA4B5">
-      <circle cx="30" cy="208" r="3" fill="#E05A78" />
+    <g font-size="13" fill="#A6A6B2">
+      <circle cx="30" cy="208" r="3" fill="#E08BA8" />
       <text x="42" y="212.5">Multi-admin backup clone QRs</text>
-      <circle cx="30" cy="234" r="3" fill="#E05A78" />
+      <circle cx="30" cy="234" r="3" fill="#E08BA8" />
       <text x="42" y="238.5">Signed remote edit/delete &amp; ban sync</text>
-      <circle cx="30" cy="260" r="3" fill="#E05A78" />
+      <circle cx="30" cy="260" r="3" fill="#E08BA8" />
       <text x="42" y="264.5">Auto hub relay + offline peer fallback</text>
     </g>
   </g>
 
   <!-- Footer safety bar -->
   <g transform="translate(30, 368)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
-    <rect x="0" y="0" width="1140" height="32" rx="10" fill="#181C26" stroke="#2B3242" stroke-width="1" />
-    <text x="570" y="20.5" text-anchor="middle" font-size="12.5" fill="#9BA4B5">
-      <tspan font-weight="600" fill="#3EB489">Safe Room Switching:</tspan>
+    <rect x="0" y="0" width="1140" height="32" rx="10" fill="#1A1A20" stroke="#2E2E3A" stroke-width="1" />
+    <text x="570" y="20.5" text-anchor="middle" font-size="12.5" fill="#A6A6B2">
+      <tspan font-weight="600" fill="#7CC8A4">Safe Room Switching:</tspan>
       <tspan> Leaving or changing rooms never deletes your local items, categories, keywords, or scan analytics.</tspan>
     </text>
   </g>
