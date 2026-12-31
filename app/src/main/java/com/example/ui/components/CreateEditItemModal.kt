@@ -88,7 +88,6 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.RiceBowl
 import androidx.compose.material.icons.filled.ShoppingBasket
 import androidx.compose.material.icons.filled.SoupKitchen
@@ -102,6 +101,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -136,6 +136,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -143,6 +144,9 @@ import androidx.core.content.ContextCompat
 import com.example.data.BarcodeItem
 import com.example.data.CategoryEntity
 import com.example.ui.CreateDraftState
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.i18n.LocalIsArabic
+import com.example.ui.i18n.RtlContentBlock
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.util.BarcodeDecoderUtil
 import com.example.util.ScanSoundPlayer
@@ -286,6 +290,8 @@ fun CreateEditItemModal(
     BackHandler(onBack = onDismiss)
 
     val context = LocalContext.current
+    val strings = LocalAppStrings.current
+    val isArabic = LocalIsArabic.current
     val scope = rememberCoroutineScope()
 
     var validationError by remember { mutableStateOf<String?>(null) }
@@ -306,11 +312,18 @@ fun CreateEditItemModal(
     }
 
     if (showRemoveImageConfirm) {
+        RtlContentBlock(isArabic = isArabic) {
         AlertDialog(
             onDismissRequest = { showRemoveImageConfirm = false },
-            title = { Text("Remove Image?") },
+            title = {
+                RtlContentBlock(isArabic = isArabic) {
+                    Text(strings.removeImageTitle, modifier = Modifier.fillMaxWidth())
+                }
+            },
             text = {
-                Text("Are you sure you want to remove the selected image from this item?")
+                RtlContentBlock(isArabic = isArabic) {
+                    Text(strings.removeImageBody, modifier = Modifier.fillMaxWidth())
+                }
             },
             confirmButton = {
                 Button(
@@ -325,15 +338,16 @@ fun CreateEditItemModal(
                     ),
                     modifier = Modifier.testTag("confirm_remove_draft_image_button")
                 ) {
-                    Text("Remove")
+                    Text(strings.remove)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showRemoveImageConfirm = false }) {
-                    Text("Cancel")
+                    Text(strings.cancel)
                 }
             }
         )
+        }
     }
 
     val itemName = draft.itemName
@@ -374,11 +388,11 @@ fun CreateEditItemModal(
                         validationError = null
                     } else {
                         ScanSoundPlayer.playActionError()
-                        validationError = "No barcode found in the selected image"
+                        validationError = strings.noBarcodeInImage
                     }
                 } else {
                     ScanSoundPlayer.playActionError()
-                    validationError = "Could not load the selected image"
+                    validationError = strings.couldNotLoadImage
                 }
             }
         }
@@ -436,6 +450,24 @@ fun CreateEditItemModal(
         contentAlignment = Alignment.Center
     ) {
         val maxModalHeight = (maxHeight - 16.dp).coerceAtLeast(240.dp)
+        val modalBorderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)
+        val crispBorderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.26f)
+        val subtleDividerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+        val fieldColors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = crispBorderColor,
+            focusedLabelColor = MaterialTheme.colorScheme.primary,
+            unfocusedLabelColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+            focusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+            unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+        )
+        val secondaryButtonColors = ButtonDefaults.outlinedButtonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            contentColor = MaterialTheme.colorScheme.onSurface
+        )
+        val secondaryButtonBorder = BorderStroke(1.dp, crispBorderColor)
 
         Surface(
             modifier = Modifier
@@ -452,8 +484,8 @@ fun CreateEditItemModal(
                 ),
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            tonalElevation = 6.dp,
+            border = BorderStroke(1.dp, modalBorderColor),
+            tonalElevation = 0.dp,
             shadowElevation = 8.dp
         ) {
             Column(
@@ -468,10 +500,16 @@ fun CreateEditItemModal(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (editingItem == null) "Create Item" else "Edit Item",
+                        text = if (editingItem == null) strings.createItem else strings.editItem,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = if (isArabic) TextAlign.End else TextAlign.Start,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = if (isArabic) 8.dp else 0.dp)
                     )
                     IconButton(
                         onClick = onDismiss,
@@ -479,7 +517,7 @@ fun CreateEditItemModal(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
+                            contentDescription = strings.close,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -487,7 +525,7 @@ fun CreateEditItemModal(
 
                 HorizontalDivider(
                     modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant
+                    color = subtleDividerColor
                 )
 
                 // Scrollable Form Body (middle content only)
@@ -497,6 +535,8 @@ fun CreateEditItemModal(
                         .weight(1f, fill = false)
                         .verticalScroll(formScrollState)
                 ) {
+                    RtlContentBlock(isArabic = isArabic) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                     // Item Name
                     OutlinedTextField(
                         value = itemName,
@@ -505,8 +545,10 @@ fun CreateEditItemModal(
                             onUpdateDraft { it.copy(itemName = normalized) }
                             validationError = null
                         },
-                        label = { Text("Item Name") },
+                        label = { Text(strings.itemName) },
                         singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = fieldColors,
                         textStyle = LocalTextStyle.current.copy(
                             textDirection = TextDirection.ContentOrRtl
                         ),
@@ -534,8 +576,10 @@ fun CreateEditItemModal(
                             onUpdateDraft { it.copy(barcodeNumber = normalized) }
                             validationError = null
                         },
-                        label = { Text("Barcode Number") },
+                        label = { Text(strings.barcodeNumber) },
                         singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = fieldColors,
                         textStyle = LocalTextStyle.current.copy(
                             textDirection = TextDirection.Ltr
                         ),
@@ -547,8 +591,8 @@ fun CreateEditItemModal(
                                     modifier = Modifier.testTag("scan_barcode_into_form_button")
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.QrCodeScanner,
-                                        contentDescription = "Scan barcode with camera",
+                                        imageVector = BarcodeScannerIcon,
+                                        contentDescription = strings.scanBarcodeWithCameraDesc,
                                         tint = MaterialTheme.colorScheme.primary
                                     )
                                 }
@@ -562,7 +606,7 @@ fun CreateEditItemModal(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.ImageSearch,
-                                        contentDescription = "Scan barcode from saved image",
+                                        contentDescription = strings.scanBarcodeFromSavedImageDesc,
                                         tint = MaterialTheme.colorScheme.secondary
                                     )
                                 }
@@ -593,9 +637,11 @@ fun CreateEditItemModal(
                                 }
                                 onUpdateDraft { it.copy(price = filtered) }
                             },
-                            label = { Text("Price") },
-                            placeholder = { Text("e.g. 2500") },
+                            label = { Text(strings.price) },
+                            placeholder = { Text(strings.pricePlaceholder) },
                             singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = fieldColors,
                             textStyle = LocalTextStyle.current.copy(
                                 textDirection = TextDirection.Ltr
                             ),
@@ -606,6 +652,7 @@ fun CreateEditItemModal(
                                         .padding(end = 10.dp)
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(MaterialTheme.colorScheme.primaryContainer)
+                                        .border(1.dp, crispBorderColor, RoundedCornerShape(8.dp))
                                         .padding(horizontal = 8.dp, vertical = 4.dp)
                                 ) {
                                     Text(
@@ -641,10 +688,12 @@ fun CreateEditItemModal(
                                 val normalized = normalizeToWesternDigits(newNotes)
                                 onUpdateDraft { it.copy(notes = normalized) }
                             },
-                            label = { Text("Notes") },
-                            placeholder = { Text("Add a note for this item…") },
+                            label = { Text(strings.notes) },
+                            placeholder = { Text(strings.notesPlaceholder) },
                             minLines = 1,
                             maxLines = 3,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = fieldColors,
                             textStyle = LocalTextStyle.current.copy(
                                 textDirection = TextDirection.ContentOrRtl
                             ),
@@ -694,7 +743,7 @@ fun CreateEditItemModal(
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    border = BorderStroke(1.dp, crispBorderColor),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
@@ -720,7 +769,7 @@ fun CreateEditItemModal(
                                 modifier = Modifier.size(20.dp)
                             )
                             Text(
-                                text = "Category",
+                                text = strings.category,
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -732,7 +781,7 @@ fun CreateEditItemModal(
                             color = MaterialTheme.colorScheme.primaryContainer,
                             border = BorderStroke(
                                 width = 1.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant
+                                color = crispBorderColor
                             )
                         ) {
                             Row(
@@ -758,7 +807,7 @@ fun CreateEditItemModal(
                                 )
                                 Icon(
                                     imageVector = Icons.Default.ArrowDropDown,
-                                    contentDescription = "Choose Category",
+                                    contentDescription = strings.chooseCategoryDesc,
                                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -773,16 +822,21 @@ fun CreateEditItemModal(
                     }
                     val newCategoryFocusRequester = remember { FocusRequester() }
                     val categoryListScrollState = rememberScrollState()
+                    RtlContentBlock(isArabic = isArabic) {
                     AlertDialog(
                         onDismissRequest = { showCategoryPickerDialog = false },
                         title = {
-                            Text(
-                                text = "Select Category",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
+                            RtlContentBlock(isArabic = isArabic) {
+                                Text(
+                                    text = strings.selectCategory,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                         },
                         text = {
+                            RtlContentBlock(isArabic = isArabic) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -842,7 +896,7 @@ fun CreateEditItemModal(
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                                 Text(
-                                                    text = "All",
+                                                    text = strings.allCategory,
                                                     style = MaterialTheme.typography.bodyMedium,
                                                     fontWeight = if (isAllSelected) FontWeight.Bold else FontWeight.Medium,
                                                     color = MaterialTheme.colorScheme.onSurface
@@ -851,7 +905,7 @@ fun CreateEditItemModal(
                                             if (isAllSelected) {
                                                 Icon(
                                                     imageVector = Icons.Default.Check,
-                                                    contentDescription = "Selected",
+                                                    contentDescription = strings.selected,
                                                     tint = MaterialTheme.colorScheme.primary,
                                                     modifier = Modifier.size(18.dp)
                                                 )
@@ -920,7 +974,7 @@ fun CreateEditItemModal(
                                                 if (isCatSelected) {
                                                     Icon(
                                                         imageVector = Icons.Default.Check,
-                                                        contentDescription = "Selected",
+                                                        contentDescription = strings.selected,
                                                         tint = MaterialTheme.colorScheme.primary,
                                                         modifier = Modifier.size(18.dp)
                                                     )
@@ -941,7 +995,7 @@ fun CreateEditItemModal(
                                     onValueChange = { newCat ->
                                         pendingNewCatInput = normalizeToWesternDigits(newCat)
                                     },
-                                    label = { Text("Create new") },
+                                    label = { Text(strings.createNew) },
                                     singleLine = true,
                                     textStyle = LocalTextStyle.current.copy(
                                         textDirection = TextDirection.ContentOrRtl
@@ -993,7 +1047,7 @@ fun CreateEditItemModal(
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(
-                                            text = "Create new",
+                                            text = strings.createNew,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -1005,14 +1059,16 @@ fun CreateEditItemModal(
                                             .weight(1f)
                                             .testTag("close_category_picker_dialog_button")
                                     ) {
-                                        Text("Close")
+                                        Text(strings.close)
                                     }
                                 }
+                            }
                             }
                         },
                         confirmButton = {},
                         dismissButton = null
                     )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -1025,7 +1081,7 @@ fun CreateEditItemModal(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        border = BorderStroke(1.dp, crispBorderColor),
                         modifier = Modifier
                             .size(84.dp)
                             .clickable {
@@ -1048,7 +1104,7 @@ fun CreateEditItemModal(
                             if (bmp != null) {
                                 Image(
                                     bitmap = bmp.asImageBitmap(),
-                                    contentDescription = "Product image (tap to crop or rotate)",
+                                    contentDescription = strings.productImageDesc,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize()
                                 )
@@ -1063,7 +1119,7 @@ fun CreateEditItemModal(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Crop,
-                                        contentDescription = "Crop or rotate image",
+                                        contentDescription = strings.cropOrRotateImageDesc,
                                         tint = Color.White,
                                         modifier = Modifier.size(14.dp)
                                     )
@@ -1087,6 +1143,8 @@ fun CreateEditItemModal(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                 )
                             },
+                            colors = secondaryButtonColors,
+                            border = secondaryButtonBorder,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("upload_image_button")
@@ -1097,7 +1155,7 @@ fun CreateEditItemModal(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Upload Image")
+                            Text(strings.uploadImage)
                         }
 
                         OutlinedButton(
@@ -1112,6 +1170,8 @@ fun CreateEditItemModal(
                                     cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                                 }
                             },
+                            colors = secondaryButtonColors,
+                            border = secondaryButtonBorder,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("camera_photo_button")
@@ -1122,7 +1182,7 @@ fun CreateEditItemModal(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Camera")
+                            Text(strings.camera)
                         }
 
                         if (selectedBitmap != null) {
@@ -1131,19 +1191,21 @@ fun CreateEditItemModal(
                                     showRemoveImageConfirm = true
                                 },
                                 colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
                                     contentColor = MaterialTheme.colorScheme.error
                                 ),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("remove_item_image_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.DeleteOutline,
-                                    contentDescription = "Remove image",
+                                    contentDescription = strings.removeImage,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Remove Image")
+                                Text(strings.removeImage)
                             }
                         }
                     }
@@ -1155,47 +1217,49 @@ fun CreateEditItemModal(
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    border = BorderStroke(1.dp, crispBorderColor),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                ScanSoundPlayer.playSoftClick()
-                                onUpdateDraft { it.copy(restrictSavingAndScreenshots = !it.restrictSavingAndScreenshots) }
-                            }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
+                    RtlContentBlock(isArabic = isArabic) {
                         Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    ScanSoundPlayer.playSoftClick()
+                                    onUpdateDraft { it.copy(restrictSavingAndScreenshots = !it.restrictSavingAndScreenshots) }
+                                }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.weight(1f)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Icon(
-                                imageVector = if (restrictSavingAndScreenshots) Icons.Default.Lock else Icons.Default.LockOpen,
-                                contentDescription = null,
-                                tint = if (restrictSavingAndScreenshots) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Text(
-                                text = "Restrict Sync",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = if (restrictSavingAndScreenshots) Icons.Default.Lock else Icons.Default.LockOpen,
+                                    contentDescription = null,
+                                    tint = if (restrictSavingAndScreenshots) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Text(
+                                    text = strings.restrictSync,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            Switch(
+                                checked = restrictSavingAndScreenshots,
+                                onCheckedChange = { checked ->
+                                    ScanSoundPlayer.playSoftClick()
+                                    onUpdateDraft { it.copy(restrictSavingAndScreenshots = checked) }
+                                },
+                                colors = highContrastSwitchColors(),
+                                modifier = Modifier.testTag("confidential_item_switch")
                             )
                         }
-                        Switch(
-                            checked = restrictSavingAndScreenshots,
-                            onCheckedChange = { checked ->
-                                ScanSoundPlayer.playSoftClick()
-                                onUpdateDraft { it.copy(restrictSavingAndScreenshots = checked) }
-                            },
-                            colors = highContrastSwitchColors(),
-                            modifier = Modifier.testTag("confidential_item_switch")
-                        )
                     }
                 }
 
@@ -1209,37 +1273,42 @@ fun CreateEditItemModal(
                     }
 
                     Spacer(modifier = Modifier.height(8.dp))
+                    }
+                    }
                 }
 
                 HorizontalDivider(
                     modifier = Modifier.padding(top = 8.dp, bottom = 10.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant
+                    color = subtleDividerColor
                 )
 
                 // Pinned Sticky Bottom Row (Cancel + Save)
+                RtlContentBlock(isArabic = isArabic) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     OutlinedButton(
                         onClick = onDismiss,
+                        colors = secondaryButtonColors,
+                        border = secondaryButtonBorder,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("cancel_create_button")
                     ) {
-                        Text("Cancel")
+                        Text(strings.cancel)
                     }
 
                     Button(
                         onClick = {
                             if (itemName.isBlank()) {
                                 ScanSoundPlayer.playActionError()
-                                validationError = "Enter an item name"
+                                validationError = strings.enterItemNameError
                                 return@Button
                             }
                             if (barcodeNumber.isBlank()) {
                                 ScanSoundPlayer.playActionError()
-                                validationError = "Enter or scan a barcode"
+                                validationError = strings.enterOrScanBarcodeError
                                 return@Button
                             }
                             val finalCat = if (showNewCategoryInput && newCategoryName.isNotBlank()) {
@@ -1269,10 +1338,11 @@ fun CreateEditItemModal(
                             .testTag("save_item_button")
                     ) {
                         Text(
-                            text = "Save",
+                            text = strings.save,
                             fontWeight = FontWeight.Bold
                         )
                     }
+                }
                 }
             }
         }
@@ -1300,14 +1370,20 @@ private fun CropAndRotateImageDialog(
         )
     }
 
+    val cropStrings = LocalAppStrings.current
+    val cropIsArabic = LocalIsArabic.current
+    RtlContentBlock(isArabic = cropIsArabic) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text(
-                text = "Crop & Rotate Image",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
+            RtlContentBlock(isArabic = cropIsArabic) {
+                Text(
+                    text = cropStrings.cropAndRotateImage,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         },
         text = {
             Column(
@@ -1339,7 +1415,7 @@ private fun CropAndRotateImageDialog(
                 ) {
                     Image(
                         bitmap = previewBitmap.asImageBitmap(),
-                        contentDescription = "Edited image preview",
+                        contentDescription = cropStrings.editedImagePreviewDesc,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -1361,11 +1437,11 @@ private fun CropAndRotateImageDialog(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.RotateRight,
-                            contentDescription = "Rotate 90 degrees",
+                            contentDescription = cropStrings.rotate90,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Rotate 90°")
+                        Text(cropStrings.rotate90)
                     }
 
                     OutlinedButton(
@@ -1381,30 +1457,32 @@ private fun CropAndRotateImageDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Crop,
-                            contentDescription = "Center Crop",
+                            contentDescription = cropStrings.tightCrop,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (cropZoom > 1.02f) "Reset Crop" else "Tight Crop")
+                        Text(if (cropZoom > 1.02f) cropStrings.resetCrop else cropStrings.tightCrop)
                     }
                 }
 
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "Crop Zoom",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "${(cropZoom * 100).toInt()}%",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                    RtlContentBlock(isArabic = cropIsArabic) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = cropStrings.cropZoom,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "${(cropZoom * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                     Slider(
                         value = cropZoom,
@@ -1428,7 +1506,7 @@ private fun CropAndRotateImageDialog(
                 onClick = { onApply(previewBitmap) },
                 modifier = Modifier.testTag("image_editor_apply_button")
             ) {
-                Text("Apply", fontWeight = FontWeight.Bold)
+                Text(cropStrings.apply, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
@@ -1436,10 +1514,11 @@ private fun CropAndRotateImageDialog(
                 onClick = onDismiss,
                 modifier = Modifier.testTag("image_editor_cancel_button")
             ) {
-                Text("Cancel")
+                Text(cropStrings.cancel)
             }
         }
     )
+    }
 }
 
 private fun transformAndCropSquareBitmap(

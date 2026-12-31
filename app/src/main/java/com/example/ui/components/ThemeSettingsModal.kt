@@ -32,6 +32,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -57,6 +58,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -116,6 +118,7 @@ import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Sync
@@ -126,6 +129,7 @@ import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sell
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Spellcheck
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.material.icons.filled.DragHandle
@@ -134,7 +138,11 @@ import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.zIndex
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -179,15 +187,20 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect as ComposeRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -207,6 +220,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -227,6 +241,24 @@ import com.example.mesh.KnownMeshPeer
 import com.example.mesh.MeshRoomConfig
 import com.example.mesh.MeshRoomMode
 import com.example.mesh.NearbyMeshManager
+import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.i18n.LocalIsArabic
+import com.example.ui.i18n.RtlContentBlock
+import com.example.ui.i18n.formatCallsCount
+import com.example.ui.i18n.formatCreateGroupWithQuery
+import com.example.ui.i18n.formatDeleteKeywordGroupsBody
+import com.example.ui.i18n.formatDeletePermanentlyBody
+import com.example.ui.i18n.formatDeleteSingleKeywordGroupBody
+import com.example.ui.i18n.formatFoundInGroups
+import com.example.ui.i18n.formatGroupsCount
+import com.example.ui.i18n.formatItemsCount
+import com.example.ui.i18n.formatMinutesLong
+import com.example.ui.i18n.formatMinutesShort
+import com.example.ui.i18n.formatQueryNotFoundInGroups
+import com.example.ui.i18n.formatThemePresetLabel
+import com.example.ui.i18n.formatTypoCharsCount
+import com.example.ui.i18n.isolateLtr
 import com.example.ui.theme.AppThemePreset
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.util.BarcodeDecoderUtil
@@ -243,6 +275,14 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.roundToInt
+
+private enum class SettingsPopoverTarget {
+    THEME,
+    CURRENCY,
+    TYPO_COUNT,
+    MESH_TIMEOUT
+}
 
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
@@ -278,6 +318,8 @@ fun ThemeSettingsModal(
     selectedAnalyticsDate: String = "",
     analyticsDailySummary: BarcodeRepository.DailyAnalyticsBreakdown? = null,
     onSelectPreset: (AppThemePreset) -> Unit,
+    unlockedSecretThemes: Set<AppThemePreset> = emptySet(),
+    onUnlockRandomTheme: () -> Unit = {},
     onSetLightMode: (Boolean) -> Unit = {},
     onSetTypoMaxChars: (Int) -> Unit = {},
     showCategorySearchShortcuts: Boolean = false,
@@ -309,8 +351,8 @@ fun ThemeSettingsModal(
     onOpenExperimentalFeatures: () -> Unit = {},
     autoCheckUpdates: Boolean = true,
     appUpdateState: com.example.util.AppUpdateUiState = com.example.util.AppUpdateUiState(),
-    isGuideArabic: Boolean = false,
-    onSetGuideArabic: (Boolean) -> Unit = {},
+    appLanguage: AppLanguage = AppLanguage.ENGLISH,
+    onSetAppLanguage: (AppLanguage) -> Unit = {},
     onSetAutoCheckUpdates: (Boolean) -> Unit = {},
     onCheckForUpdates: () -> Unit = {},
     onQuickCheckForUpdates: () -> Unit = onCheckForUpdates,
@@ -321,6 +363,8 @@ fun ThemeSettingsModal(
     onSelectAnalyticsDate: (String) -> Unit = {},
     onTriggerPeerSync: () -> Unit = {},
     onFetchTopItemsForRange: (suspend (String, String) -> List<BarcodeItem>)? = null,
+    pendingMilestone: Int? = null,
+    onDismissMilestone: () -> Unit = {},
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
     onBeamUnifiedSync: () -> Unit = {},
@@ -370,12 +414,36 @@ fun ThemeSettingsModal(
     var secretTapCount by remember { mutableStateOf(0) }
     var firstTapTimeMs by remember { mutableStateOf(0L) }
 
-    // Compact floating dropdown states
-    var themeDropdownExpanded by remember { mutableStateOf(false) }
-    var currencyDropdownExpanded by remember { mutableStateOf(false) }
-    var typoDropdownExpanded by remember { mutableStateOf(false) }
-    var meshTimeoutDropdownExpanded by remember { mutableStateOf(false) }
+    // Anchored floating popover state (plain HashMap avoids recompositions while scrolling)
+    var activePopover by remember { mutableStateOf<SettingsPopoverTarget?>(null) }
+    val popoverAnchorBounds = remember { HashMap<SettingsPopoverTarget, ComposeRect>(4) }
+    var themeOverscrollCount by remember { mutableIntStateOf(0) }
+    var randomUnlockScrollKey by remember { mutableIntStateOf(0) }
+    val haptic = LocalHapticFeedback.current
+    LaunchedEffect(activePopover) {
+        if (activePopover != SettingsPopoverTarget.THEME) {
+            themeOverscrollCount = 0
+        }
+    }
+    LaunchedEffect(
+        showAdvancedSettings,
+        showKeywordsPanel,
+        showAnalyticsPanel,
+        showItemMaintenancePanel,
+        showRecentlyDeletedPanel,
+        showGuidePanel
+    ) {
+        activePopover = null
+    }
+    LaunchedEffect(priceEnabled) {
+        if (!priceEnabled && activePopover == SettingsPopoverTarget.CURRENCY) {
+            activePopover = null
+        }
+    }
     var editingScheduleTimeTarget by remember { mutableStateOf<String?>(null) }
+    var pendingLanguageSwitch by remember { mutableStateOf<AppLanguage?>(null) }
+    val strings = LocalAppStrings.current
+    val isAppArabic = appLanguage == AppLanguage.ARABIC
 
     val currencyOptions = remember {
         listOf("USD", "EUR", "JPY", "IQD", "TRY", "AUD", "HKD")
@@ -457,8 +525,8 @@ fun ThemeSettingsModal(
                 ),
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            tonalElevation = 6.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.20f)),
+            tonalElevation = 0.dp,
             shadowElevation = 8.dp
         ) {
             Column(
@@ -475,6 +543,7 @@ fun ThemeSettingsModal(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
+                            modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
@@ -580,69 +649,28 @@ fun ThemeSettingsModal(
                             }
                             Text(
                                 text = when {
-                                    showRecentlyDeletedPanel -> "Recently Deleted"
-                                    showItemMaintenancePanel -> "Item Maintenance"
-                                    showAnalyticsPanel -> "Statistics"
-                                    showKeywordsPanel -> "Keywords"
-                                    showGuidePanel -> if (isGuideArabic) "الدليل" else "Guide"
-                                    showAdvancedSettings -> "Advanced Settings"
-                                    else -> "Settings"
+                                    showRecentlyDeletedPanel -> strings.recentlyDeleted
+                                    showItemMaintenancePanel -> strings.itemMaintenance
+                                    showAnalyticsPanel -> strings.statistics
+                                    showKeywordsPanel -> strings.keywords
+                                    showGuidePanel -> strings.guide
+                                    showAdvancedSettings -> strings.advancedSettings
+                                    else -> strings.settings
                                 },
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                textAlign = if (isAppArabic) TextAlign.End else TextAlign.Start,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = if (isAppArabic) 8.dp else 0.dp)
                             )
                         }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            if (showGuidePanel) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                    modifier = Modifier.testTag("guide_language_switch")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(2.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                    ) {
-                                        Surface(
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = if (!isGuideArabic) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .clickable { onSetGuideArabic(false) }
-                                                .testTag("guide_lang_en")
-                                        ) {
-                                            Text(
-                                                text = "EN",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (!isGuideArabic) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                            )
-                                        }
-                                        Surface(
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = if (isGuideArabic) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .clickable { onSetGuideArabic(true) }
-                                                .testTag("guide_lang_ar")
-                                        ) {
-                                            Text(
-                                                text = "عربي",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (isGuideArabic) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
                             IconButton(
                                 onClick = onDismiss,
                                 modifier = Modifier
@@ -702,7 +730,7 @@ fun ThemeSettingsModal(
                         label = "settings_subscreen_shared_axis"
                     ) { pageDepth ->
                     if (pageDepth == 0) {
-                        // Main Settings Scrollable Body: 3 grouped elevated surface card sections with subtle headers
+                        // Main Settings Scrollable Body: Language + 3 grouped elevated surface card sections
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -710,32 +738,145 @@ fun ThemeSettingsModal(
                                 .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+                            // Language / اللغة switcher at the top (always bilingual labels for safety)
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    tonalElevation = 0.dp,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    RtlContentBlock(isArabic = isAppArabic) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(settingCardHeight)
+                                                .padding(horizontal = 12.dp)
+                                                .testTag("settings_language_row"),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Language,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Text(
+                                                    text = strings.languageRowLabel,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                border = BorderStroke(
+                                                    width = 1.dp,
+                                                    color = MaterialTheme.colorScheme.outlineVariant
+                                                )
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .width(136.dp)
+                                                        .padding(2.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                                ) {
+                                                    AppLanguage.entries.forEach { option ->
+                                                        val selected = option == appLanguage
+                                                        val optionLabel = if (option == AppLanguage.ARABIC) {
+                                                            strings.languageArabicLabel
+                                                        } else {
+                                                            strings.languageEnglishLabel
+                                                        }
+                                                        Surface(
+                                                            shape = RoundedCornerShape(6.dp),
+                                                            color = if (selected) {
+                                                                MaterialTheme.colorScheme.primary
+                                                            } else {
+                                                                Color.Transparent
+                                                            },
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .height(26.dp)
+                                                                .clip(RoundedCornerShape(6.dp))
+                                                                .clickable {
+                                                                    if (option != appLanguage) {
+                                                                        pendingLanguageSwitch = option
+                                                                    }
+                                                                }
+                                                                .testTag("settings_language_option_${option.code}")
+                                                        ) {
+                                                            Box(
+                                                                modifier = Modifier.fillMaxSize(),
+                                                                contentAlignment = Alignment.Center
+                                                            ) {
+                                                                Text(
+                                                                    text = optionLabel,
+                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                                    color = if (selected) {
+                                                                        MaterialTheme.colorScheme.onPrimary
+                                                                    } else {
+                                                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                                                    },
+                                                                    maxLines = 1,
+                                                                    softWrap = false
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             // Section a) Appearance: Theme Color dropdown, Light/Dark Mode toggle
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Text(
-                                    text = "Appearance",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(start = 4.dp)
-                                )
+                                RtlContentBlock(isArabic = isAppArabic) {
+                                    Text(
+                                        text = strings.appearance,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)
+                                    )
+                                }
                                 Surface(
                                     shape = RoundedCornerShape(14.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                    tonalElevation = 2.dp,
+                                    tonalElevation = 0.dp,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
+                                    RtlContentBlock(isArabic = isAppArabic) {
                                     Column(modifier = Modifier.fillMaxWidth()) {
                                         // 1. Theme Color
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .height(settingCardHeight)
-                                                .clickable { themeDropdownExpanded = !themeDropdownExpanded }
+                                                .clickable {
+                                                    activePopover = if (activePopover == SettingsPopoverTarget.THEME) null else SettingsPopoverTarget.THEME
+                                                }
                                                 .padding(horizontal = 12.dp)
                                                 .testTag("settings_theme_expand_row"),
                                             verticalAlignment = Alignment.CenterVertically,
@@ -753,7 +894,7 @@ fun ThemeSettingsModal(
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                                 Text(
-                                                    text = "Theme Color",
+                                                    text = strings.themeColor,
                                                     style = MaterialTheme.typography.bodyMedium,
                                                     fontWeight = FontWeight.Medium,
                                                     color = MaterialTheme.colorScheme.onSurface,
@@ -763,14 +904,20 @@ fun ThemeSettingsModal(
                                             }
 
                                             Surface(
-                                                onClick = { themeDropdownExpanded = !themeDropdownExpanded },
+                                                onClick = {
+                                                    activePopover = if (activePopover == SettingsPopoverTarget.THEME) null else SettingsPopoverTarget.THEME
+                                                },
                                                 shape = RoundedCornerShape(8.dp),
                                                 color = MaterialTheme.colorScheme.primaryContainer,
                                                 border = BorderStroke(
                                                     width = 1.dp,
-                                                    color = MaterialTheme.colorScheme.outlineVariant
+                                                    color = if (activePopover == SettingsPopoverTarget.THEME) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
                                                 ),
-                                                modifier = Modifier.testTag("theme_selector_toggle_button")
+                                                modifier = Modifier
+                                                    .onGloballyPositioned { coords ->
+                                                        popoverAnchorBounds[SettingsPopoverTarget.THEME] = coords.boundsInRoot()
+                                                    }
+                                                    .testTag("theme_selector_toggle_button")
                                             ) {
                                                 Row(
                                                     verticalAlignment = Alignment.CenterVertically,
@@ -784,7 +931,7 @@ fun ThemeSettingsModal(
                                                             .background(if (isLightMode) currentPreset.lightPrimary else currentPreset.primary)
                                                     )
                                                     Text(
-                                                        text = currentPreset.label,
+                                                        text = formatThemePresetLabel(isAppArabic, currentPreset),
                                                         style = MaterialTheme.typography.labelSmall,
                                                         fontWeight = FontWeight.Bold,
                                                         color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -796,83 +943,6 @@ fun ThemeSettingsModal(
                                                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                                         modifier = Modifier.size(15.dp)
                                                     )
-                                                }
-                                            }
-                                        }
-
-                                        AnimatedVisibility(visible = themeDropdownExpanded) {
-                                            Column(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                                                    .clip(RoundedCornerShape(10.dp))
-                                                    .background(MaterialTheme.colorScheme.surface)
-                                                    .border(
-                                                        width = 1.dp,
-                                                        color = MaterialTheme.colorScheme.outlineVariant,
-                                                        shape = RoundedCornerShape(10.dp)
-                                                    )
-                                                    .padding(vertical = 4.dp)
-                                            ) {
-                                                AppThemePreset.entries.forEach { preset ->
-                                                    val selected = preset == currentPreset
-                                                    val swatchColor = if (isLightMode) preset.lightPrimary else preset.primary
-                                                    val swatchContainer = if (isLightMode) preset.lightPrimaryContainer else preset.primaryContainer
-                                                    Row(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .background(
-                                                                if (selected) swatchContainer
-                                                                else Color.Transparent
-                                                            )
-                                                            .clickable {
-                                                                onSelectPreset(preset)
-                                                                themeDropdownExpanded = false
-                                                            }
-                                                            .padding(horizontal = 12.dp, vertical = 9.dp)
-                                                            .testTag("theme_option_${preset.id}"),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.SpaceBetween
-                                                    ) {
-                                                        Row(
-                                                            verticalAlignment = Alignment.CenterVertically,
-                                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                                        ) {
-                                                            Box(
-                                                                modifier = Modifier
-                                                                    .size(18.dp)
-                                                                    .clip(CircleShape)
-                                                                    .background(swatchContainer)
-                                                                    .border(
-                                                                        width = 1.dp,
-                                                                        color = swatchColor,
-                                                                        shape = CircleShape
-                                                                    ),
-                                                                contentAlignment = Alignment.Center
-                                                            ) {
-                                                                Box(
-                                                                    modifier = Modifier
-                                                                        .size(10.dp)
-                                                                        .clip(CircleShape)
-                                                                        .background(swatchColor)
-                                                                )
-                                                            }
-                                                            Text(
-                                                                text = preset.label,
-                                                                style = MaterialTheme.typography.bodyMedium,
-                                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                                                color = if (selected) swatchColor else MaterialTheme.colorScheme.onSurface
-                                                            )
-                                                        }
-                                                        if (selected) {
-                                                            Icon(
-                                                                imageVector = Icons.Default.Check,
-                                                                contentDescription = "Selected",
-                                                                tint = swatchColor,
-                                                                modifier = Modifier.size(16.dp)
-                                                            )
-                                                        }
-                                                    }
                                                 }
                                             }
                                         }
@@ -902,7 +972,7 @@ fun ThemeSettingsModal(
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                                 Text(
-                                                    text = "Light Mode",
+                                                    text = strings.lightMode,
                                                     style = MaterialTheme.typography.bodyMedium,
                                                     fontWeight = FontWeight.Medium,
                                                     color = MaterialTheme.colorScheme.onSurface,
@@ -923,7 +993,7 @@ fun ThemeSettingsModal(
                                                     )
                                                 ) {
                                                     Text(
-                                                        text = if (isLightMode) "Light" else "Dark",
+                                                        text = if (isLightMode) strings.lightLabel else strings.darkLabel,
                                                         style = MaterialTheme.typography.labelSmall,
                                                         fontWeight = FontWeight.SemiBold,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -946,6 +1016,7 @@ fun ThemeSettingsModal(
                                             }
                                         }
                                     }
+                                    }
                                 }
                             }
 
@@ -954,20 +1025,23 @@ fun ThemeSettingsModal(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Text(
-                                    text = "Catalog Settings",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(start = 4.dp)
-                                )
+                                RtlContentBlock(isArabic = isAppArabic) {
+                                    Text(
+                                        text = strings.catalogSettings,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)
+                                    )
+                                }
                                 Surface(
                                     shape = RoundedCornerShape(14.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                    tonalElevation = 2.dp,
+                                    tonalElevation = 0.dp,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
+                                    RtlContentBlock(isArabic = isAppArabic) {
                                     Column(modifier = Modifier.fillMaxWidth()) {
                                         // Price Toggle + Compact Currency Dropdown
                                         Row(
@@ -992,7 +1066,7 @@ fun ThemeSettingsModal(
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                                 Text(
-                                                    text = "Price",
+                                                    text = strings.price,
                                                     style = MaterialTheme.typography.bodyMedium,
                                                     fontWeight = FontWeight.Medium,
                                                     color = MaterialTheme.colorScheme.onSurface,
@@ -1007,14 +1081,20 @@ fun ThemeSettingsModal(
                                             ) {
                                                 if (priceEnabled) {
                                                     Surface(
-                                                        onClick = { currencyDropdownExpanded = !currencyDropdownExpanded },
+                                                        onClick = {
+                                                            activePopover = if (activePopover == SettingsPopoverTarget.CURRENCY) null else SettingsPopoverTarget.CURRENCY
+                                                        },
                                                         shape = RoundedCornerShape(8.dp),
                                                         color = MaterialTheme.colorScheme.primaryContainer,
                                                         border = BorderStroke(
                                                             width = 1.dp,
-                                                            color = MaterialTheme.colorScheme.outlineVariant
+                                                            color = if (activePopover == SettingsPopoverTarget.CURRENCY) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
                                                         ),
-                                                        modifier = Modifier.testTag("currency_dropdown_button")
+                                                        modifier = Modifier
+                                                            .onGloballyPositioned { coords ->
+                                                                popoverAnchorBounds[SettingsPopoverTarget.CURRENCY] = coords.boundsInRoot()
+                                                            }
+                                                            .testTag("currency_dropdown_button")
                                                     ) {
                                                         Row(
                                                             verticalAlignment = Alignment.CenterVertically,
@@ -1054,58 +1134,6 @@ fun ThemeSettingsModal(
                                             }
                                         }
 
-                                        AnimatedVisibility(visible = priceEnabled && currencyDropdownExpanded) {
-                                            Column(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                                                    .clip(RoundedCornerShape(10.dp))
-                                                    .background(MaterialTheme.colorScheme.surface)
-                                                    .border(
-                                                        width = 1.dp,
-                                                        color = MaterialTheme.colorScheme.outlineVariant,
-                                                        shape = RoundedCornerShape(10.dp)
-                                                    )
-                                                    .padding(vertical = 4.dp)
-                                            ) {
-                                                currencyOptions.forEach { curr ->
-                                                    val isSelected = curr.equals(selectedCurrency, ignoreCase = true)
-                                                    Row(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .background(
-                                                                if (isSelected) MaterialTheme.colorScheme.surfaceContainerHigh
-                                                                else Color.Transparent
-                                                            )
-                                                            .clickable {
-                                                                onSetSelectedCurrency(curr)
-                                                                currencyDropdownExpanded = false
-                                                            }
-                                                            .padding(horizontal = 12.dp, vertical = 9.dp)
-                                                            .testTag("currency_option_$curr"),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.SpaceBetween
-                                                    ) {
-                                                        Text(
-                                                            text = curr,
-                                                            fontFamily = JetBrainsMonoFontFamily,
-                                                            style = MaterialTheme.typography.bodyMedium,
-                                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                                            color = MaterialTheme.colorScheme.onSurface
-                                                        )
-                                                        if (isSelected) {
-                                                            Icon(
-                                                                imageVector = Icons.Default.Check,
-                                                                contentDescription = "Selected",
-                                                                tint = MaterialTheme.colorScheme.primary,
-                                                                modifier = Modifier.size(16.dp)
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-
                                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                                         // Item Notes Toggle
@@ -1131,7 +1159,7 @@ fun ThemeSettingsModal(
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                                 Text(
-                                                    text = "Item Notes",
+                                                    text = strings.itemNotes,
                                                     style = MaterialTheme.typography.bodyMedium,
                                                     fontWeight = FontWeight.Medium,
                                                     color = MaterialTheme.colorScheme.onSurface,
@@ -1154,6 +1182,7 @@ fun ThemeSettingsModal(
                                             }
                                         }
                                     }
+                                    }
                                 }
                             }
 
@@ -1162,20 +1191,23 @@ fun ThemeSettingsModal(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Text(
-                                    text = "Device & Hardware",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(start = 4.dp)
-                                )
+                                RtlContentBlock(isArabic = isAppArabic) {
+                                    Text(
+                                        text = strings.deviceAndHardware,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)
+                                    )
+                                }
                                 Surface(
                                     shape = RoundedCornerShape(14.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                    tonalElevation = 2.dp,
+                                    tonalElevation = 0.dp,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
+                                    RtlContentBlock(isArabic = isAppArabic) {
                                     Column(modifier = Modifier.fillMaxWidth()) {
                                         // Register Name
                                         Row(
@@ -1200,7 +1232,7 @@ fun ThemeSettingsModal(
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                                 Text(
-                                                    text = "Register Name",
+                                                    text = strings.registerName,
                                                     style = MaterialTheme.typography.bodyMedium,
                                                     fontWeight = FontWeight.Medium,
                                                     color = MaterialTheme.colorScheme.onSurface,
@@ -1270,7 +1302,7 @@ fun ThemeSettingsModal(
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                                 Text(
-                                                    text = "Mesh Room / Store",
+                                                    text = strings.meshRoomStore,
                                                     style = MaterialTheme.typography.bodyMedium,
                                                     fontWeight = FontWeight.Medium,
                                                     color = MaterialTheme.colorScheme.onSurface,
@@ -1292,10 +1324,10 @@ fun ThemeSettingsModal(
                                             ) {
                                                 Text(
                                                     text = when (roomConfig.mode) {
-                                                        MeshRoomMode.NONE -> "Not Set Up"
-                                                        MeshRoomMode.PEER_GROUP -> "Peer Room"
-                                                        MeshRoomMode.MANAGED_STORE_ADMIN -> "Store Admin"
-                                                        MeshRoomMode.MANAGED_STORE_CASHIER -> "Store Register"
+                                                        MeshRoomMode.NONE -> if (isAppArabic) "غير مُعدّ" else "Not Set Up"
+                                                        MeshRoomMode.PEER_GROUP -> strings.meshRoom
+                                                        MeshRoomMode.MANAGED_STORE_ADMIN -> if (isAppArabic) "مدير المتجر" else "Store Admin"
+                                                        MeshRoomMode.MANAGED_STORE_CASHIER -> if (isAppArabic) "جهاز كاشير" else "Store Register"
                                                     },
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.SemiBold,
@@ -1335,7 +1367,7 @@ fun ThemeSettingsModal(
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                                 Text(
-                                                    text = "Mesh Status",
+                                                    text = strings.meshStatus,
                                                     style = MaterialTheme.typography.bodyMedium,
                                                     fontWeight = FontWeight.Medium,
                                                     color = MaterialTheme.colorScheme.onSurface,
@@ -1356,7 +1388,7 @@ fun ThemeSettingsModal(
                                                     )
                                                 ) {
                                                     Text(
-                                                        text = if (isMeshEnabled) "Online ($connectedPeersCount)" else "Offline",
+                                                        text = if (isMeshEnabled) "${strings.onlineLabel} (${isolateLtr(connectedPeersCount.toString())})" else strings.offlineLabel,
                                                         style = MaterialTheme.typography.labelSmall,
                                                         fontWeight = FontWeight.SemiBold,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1405,7 +1437,7 @@ fun ThemeSettingsModal(
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                                 Text(
-                                                    text = "Vibrations",
+                                                    text = strings.vibrations,
                                                     style = MaterialTheme.typography.bodyMedium,
                                                     fontWeight = FontWeight.Medium,
                                                     color = MaterialTheme.colorScheme.onSurface,
@@ -1453,7 +1485,7 @@ fun ThemeSettingsModal(
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                                 Text(
-                                                    text = "Sound Effects",
+                                                    text = strings.soundEffects,
                                                     style = MaterialTheme.typography.bodyMedium,
                                                     fontWeight = FontWeight.Medium,
                                                     color = MaterialTheme.colorScheme.onSurface,
@@ -1476,6 +1508,7 @@ fun ThemeSettingsModal(
                                             }
                                         }
                                     }
+                                    }
                                 }
                             }
 
@@ -1484,47 +1517,49 @@ fun ThemeSettingsModal(
                                 shape = RoundedCornerShape(14.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                tonalElevation = 2.dp,
+                                tonalElevation = 0.dp,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(settingCardHeight)
-                                        .clickable {
-                                            showGuidePanel = true
-                                        }
-                                        .padding(horizontal = 12.dp)
-                                        .testTag("settings_guide_row"),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
+                                RtlContentBlock(isArabic = isAppArabic) {
                                     Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(settingCardHeight)
+                                            .clickable {
+                                                showGuidePanel = true
+                                            }
+                                            .padding(horizontal = 12.dp)
+                                            .testTag("settings_guide_row"),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        modifier = Modifier.weight(1f)
+                                        horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Text(
+                                                text = strings.guide,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Medium,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                         Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.MenuBook,
-                                            contentDescription = null,
+                                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                            contentDescription = strings.guide,
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(18.dp)
                                         )
-                                        Text(
-                                            text = "Guide",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
                                     }
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                        contentDescription = "Open Guide",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
                                 }
                             }
 
@@ -1533,45 +1568,47 @@ fun ThemeSettingsModal(
                                 shape = RoundedCornerShape(14.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                tonalElevation = 2.dp,
+                                tonalElevation = 0.dp,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(settingCardHeight)
-                                        .clickable { showAdvancedSettings = true }
-                                        .padding(horizontal = 12.dp)
-                                        .testTag("settings_advanced_row"),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
+                                RtlContentBlock(isArabic = isAppArabic) {
                                     Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(settingCardHeight)
+                                            .clickable { showAdvancedSettings = true }
+                                            .padding(horizontal = 12.dp)
+                                            .testTag("settings_advanced_row"),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        modifier = Modifier.weight(1f)
+                                        horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Tune,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Text(
+                                                text = strings.advancedSettings,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Medium,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                         Icon(
-                                            imageVector = Icons.Default.Tune,
-                                            contentDescription = null,
+                                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                            contentDescription = strings.advancedSettings,
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(18.dp)
                                         )
-                                        Text(
-                                            text = "Advanced Settings",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
                                     }
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                        contentDescription = "Open Advanced Settings",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
                                 }
                             }
 
@@ -1586,9 +1623,10 @@ fun ThemeSettingsModal(
                                     if (hasUnseenUpdateNotes) unseenDotBlue.copy(alpha = 0.55f)
                                     else MaterialTheme.colorScheme.outlineVariant
                                 ),
-                                tonalElevation = 2.dp,
+                                tonalElevation = 0.dp,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
+                                RtlContentBlock(isArabic = isAppArabic) {
                                 Column(modifier = Modifier.fillMaxWidth()) {
                                     Row(
                                         modifier = Modifier
@@ -1614,7 +1652,7 @@ fun ThemeSettingsModal(
                                                 modifier = Modifier.size(18.dp)
                                             )
                                             Text(
-                                                text = "Check for Updates",
+                                                text = strings.checkForUpdates,
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 fontWeight = FontWeight.Medium,
                                                 color = MaterialTheme.colorScheme.onSurface,
@@ -1635,16 +1673,16 @@ fun ThemeSettingsModal(
                                             appUpdateState.phase == com.example.util.AppUpdatePhase.READY_TO_INSTALL ||
                                             appUpdateState.phase == com.example.util.AppUpdatePhase.NEEDS_INSTALL_PERMISSION
                                         val badgeLabel = when (appUpdateState.phase) {
-                                            com.example.util.AppUpdatePhase.CHECKING -> "Checking…"
+                                            com.example.util.AppUpdatePhase.CHECKING -> if (isAppArabic) "جاري التحقق…" else "Checking…"
                                             com.example.util.AppUpdatePhase.UP_TO_DATE ->
-                                                if (hasUnseenUpdateNotes) "What's New" else "Up to date"
+                                                if (hasUnseenUpdateNotes) (if (isAppArabic) "ما الجديد" else "What's New") else (if (isAppArabic) "محدّث" else "Up to date")
                                             com.example.util.AppUpdatePhase.AVAILABLE,
                                             com.example.util.AppUpdatePhase.READY_TO_INSTALL,
                                             com.example.util.AppUpdatePhase.NEEDS_INSTALL_PERMISSION ->
-                                                "Update ${appUpdateState.release?.tagName.orEmpty()}"
-                                            com.example.util.AppUpdatePhase.DOWNLOADING -> "Downloading…"
-                                            com.example.util.AppUpdatePhase.ERROR -> "Retry"
-                                            else -> if (hasUnseenUpdateNotes) "What's New" else "v${com.example.BuildConfig.VERSION_NAME}"
+                                                if (isAppArabic) "تحديث ${isolateLtr(appUpdateState.release?.tagName.orEmpty())}" else "Update ${appUpdateState.release?.tagName.orEmpty()}"
+                                            com.example.util.AppUpdatePhase.DOWNLOADING -> if (isAppArabic) "جاري التنزيل…" else "Downloading…"
+                                            com.example.util.AppUpdatePhase.ERROR -> if (isAppArabic) "إعادة" else "Retry"
+                                            else -> if (hasUnseenUpdateNotes) (if (isAppArabic) "ما الجديد" else "What's New") else "v${com.example.BuildConfig.VERSION_NAME}"
                                         }
                                         val isChecking = appUpdateState.phase == com.example.util.AppUpdatePhase.CHECKING
                                         val isDownloading = appUpdateState.phase == com.example.util.AppUpdatePhase.DOWNLOADING
@@ -1703,6 +1741,7 @@ fun ThemeSettingsModal(
                                         }
                                     }
                                 }
+                                }
                             }
 
                             // Anchored Export, Import & Sync Section at the bottom
@@ -1710,7 +1749,7 @@ fun ThemeSettingsModal(
                                 shape = RoundedCornerShape(14.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                tonalElevation = 2.dp,
+                                tonalElevation = 0.dp,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
@@ -1738,7 +1777,7 @@ fun ThemeSettingsModal(
                                                 modifier = Modifier.size(16.dp)
                                             )
                                             Spacer(modifier = Modifier.width(5.dp))
-                                            Text("Export", maxLines = 1, style = MaterialTheme.typography.labelLarge)
+                                            Text(strings.exportAction, maxLines = 1, style = MaterialTheme.typography.labelLarge)
                                         }
 
                                         OutlinedButton(
@@ -1756,7 +1795,7 @@ fun ThemeSettingsModal(
                                                 modifier = Modifier.size(16.dp)
                                             )
                                             Spacer(modifier = Modifier.width(5.dp))
-                                            Text("Import", maxLines = 1, style = MaterialTheme.typography.labelLarge)
+                                            Text(strings.importAction, maxLines = 1, style = MaterialTheme.typography.labelLarge)
                                         }
                                     }
 
@@ -1781,7 +1820,7 @@ fun ThemeSettingsModal(
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = "Sync",
+                                            text = strings.unifiedSync,
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1
@@ -1819,16 +1858,20 @@ fun ThemeSettingsModal(
                                 verticalArrangement = Arrangement.Center
                             ) {
                                 Text(
-                                    text = "About",
+                                    text = strings.about,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
-                                Text(
-                                    text = "developed by Mohaimen0",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                RtlContentBlock(isArabic = isAppArabic) {
+                                    Text(
+                                        text = strings.developedBy,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            textDirection = if (isAppArabic) TextDirection.Rtl else TextDirection.Ltr
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                                 Text(
                                     text = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                                     style = MaterialTheme.typography.labelSmall,
@@ -1838,6 +1881,7 @@ fun ThemeSettingsModal(
                         }
                     } else if (pageDepth == 1) {
                         // Advanced Settings Panel (Uniform Single-Line Cards)
+                        RtlContentBlock(isArabic = isAppArabic) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1879,7 +1923,7 @@ fun ThemeSettingsModal(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Text(
-                                        text = "Scan Analytics & Statistics",
+                                        text = strings.scanAnalyticsAndStats,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onSurface,
@@ -1904,10 +1948,12 @@ fun ThemeSettingsModal(
                                     .background(MaterialTheme.colorScheme.surfaceVariant)
                                     .border(
                                         width = 1.dp,
-                                        color = if (typoDropdownExpanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                        color = if (activePopover == SettingsPopoverTarget.TYPO_COUNT) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                                         shape = settingCardShape
                                     )
-                                    .clickable { typoDropdownExpanded = !typoDropdownExpanded }
+                                    .clickable {
+                                        activePopover = if (activePopover == SettingsPopoverTarget.TYPO_COUNT) null else SettingsPopoverTarget.TYPO_COUNT
+                                    }
                                     .padding(horizontal = 10.dp)
                                     .testTag("settings_typo_count_expand_row"),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1925,7 +1971,7 @@ fun ThemeSettingsModal(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Text(
-                                        text = "Search Typo Character Count",
+                                        text = strings.searchTypoCharCount,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onSurface,
@@ -1935,14 +1981,20 @@ fun ThemeSettingsModal(
                                 }
 
                                 Surface(
-                                    onClick = { typoDropdownExpanded = !typoDropdownExpanded },
+                                    onClick = {
+                                        activePopover = if (activePopover == SettingsPopoverTarget.TYPO_COUNT) null else SettingsPopoverTarget.TYPO_COUNT
+                                    },
                                     shape = RoundedCornerShape(8.dp),
                                     color = MaterialTheme.colorScheme.primaryContainer,
                                     border = BorderStroke(
                                         width = 1.dp,
                                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
                                     ),
-                                    modifier = Modifier.testTag("settings_typo_count_badge")
+                                    modifier = Modifier
+                                        .onGloballyPositioned { coords ->
+                                            popoverAnchorBounds[SettingsPopoverTarget.TYPO_COUNT] = coords.boundsInRoot()
+                                        }
+                                        .testTag("settings_typo_count_badge")
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -1962,57 +2014,6 @@ fun ThemeSettingsModal(
                                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                             modifier = Modifier.size(15.dp)
                                         )
-                                    }
-                                }
-                            }
-
-                            AnimatedVisibility(visible = typoDropdownExpanded) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(MaterialTheme.colorScheme.surface)
-                                        .border(
-                                            width = 1.dp,
-                                            color = MaterialTheme.colorScheme.outline,
-                                            shape = RoundedCornerShape(12.dp)
-                                        )
-                                        .padding(vertical = 4.dp)
-                                ) {
-                                    (0..4).forEach { count ->
-                                        val isSelected = typoMaxChars == count
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .background(
-                                                    if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                                                    else Color.Transparent
-                                                )
-                                                .clickable {
-                                                    onSetTypoMaxChars(count)
-                                                    typoDropdownExpanded = false
-                                                }
-                                                .padding(horizontal = 12.dp, vertical = 9.dp)
-                                                .testTag("typo_char_count_option_$count"),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Text(
-                                                text = if (count == 0) "0 (Exact match)" else "$count char(s)",
-                                                fontFamily = JetBrainsMonoFontFamily,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            if (isSelected) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Check,
-                                                    contentDescription = "Selected",
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                            }
-                                        }
                                     }
                                 }
                             }
@@ -2047,7 +2048,7 @@ fun ThemeSettingsModal(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Text(
-                                        text = "Keywords",
+                                        text = strings.keywords,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onSurface,
@@ -2069,8 +2070,8 @@ fun ThemeSettingsModal(
                                         )
                                     ) {
                                         Text(
-                                            text = "${keywordGroups.size} group(s)",
-                                            fontFamily = JetBrainsMonoFontFamily,
+                                            text = formatGroupsCount(isAppArabic, keywordGroups.size),
+                                            fontFamily = if (isAppArabic) null else JetBrainsMonoFontFamily,
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -2119,7 +2120,7 @@ fun ThemeSettingsModal(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Text(
-                                        text = "Show Category Search Shortcuts",
+                                        text = strings.showCategorySearchShortcuts,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onSurface,
@@ -2155,10 +2156,12 @@ fun ThemeSettingsModal(
                                     .background(MaterialTheme.colorScheme.surfaceVariant)
                                     .border(
                                         width = 1.dp,
-                                        color = if (meshTimeoutDropdownExpanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                        color = if (activePopover == SettingsPopoverTarget.MESH_TIMEOUT) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                                         shape = settingCardShape
                                     )
-                                    .clickable { meshTimeoutDropdownExpanded = !meshTimeoutDropdownExpanded }
+                                    .clickable {
+                                        activePopover = if (activePopover == SettingsPopoverTarget.MESH_TIMEOUT) null else SettingsPopoverTarget.MESH_TIMEOUT
+                                    }
                                     .padding(horizontal = 10.dp)
                                     .testTag("settings_mesh_timeout_row"),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -2176,7 +2179,7 @@ fun ThemeSettingsModal(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Text(
-                                        text = "Beam Auto-Turn Off",
+                                        text = strings.beamAutoTurnOff,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onSurface,
@@ -2186,14 +2189,20 @@ fun ThemeSettingsModal(
                                 }
 
                                 Surface(
-                                    onClick = { meshTimeoutDropdownExpanded = !meshTimeoutDropdownExpanded },
+                                    onClick = {
+                                        activePopover = if (activePopover == SettingsPopoverTarget.MESH_TIMEOUT) null else SettingsPopoverTarget.MESH_TIMEOUT
+                                    },
                                     shape = RoundedCornerShape(8.dp),
                                     color = MaterialTheme.colorScheme.primaryContainer,
                                     border = BorderStroke(
                                         width = 1.dp,
                                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
                                     ),
-                                    modifier = Modifier.testTag("settings_mesh_timeout_dropdown_button")
+                                    modifier = Modifier
+                                        .onGloballyPositioned { coords ->
+                                            popoverAnchorBounds[SettingsPopoverTarget.MESH_TIMEOUT] = coords.boundsInRoot()
+                                        }
+                                        .testTag("settings_mesh_timeout_dropdown_button")
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -2201,8 +2210,8 @@ fun ThemeSettingsModal(
                                         modifier = Modifier.padding(start = 8.dp, end = 5.dp, top = 4.dp, bottom = 4.dp)
                                     ) {
                                         Text(
-                                            text = if (meshAutoOffMinutes == 0) "Never" else "${meshAutoOffMinutes}m",
-                                            fontFamily = JetBrainsMonoFontFamily,
+                                            text = formatMinutesShort(isAppArabic, meshAutoOffMinutes),
+                                            fontFamily = if (isAppArabic) null else JetBrainsMonoFontFamily,
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -2213,57 +2222,6 @@ fun ThemeSettingsModal(
                                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                             modifier = Modifier.size(15.dp)
                                         )
-                                    }
-                                }
-                            }
-
-                            AnimatedVisibility(visible = meshTimeoutDropdownExpanded) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(MaterialTheme.colorScheme.surface)
-                                        .border(
-                                            width = 1.dp,
-                                            color = MaterialTheme.colorScheme.outline,
-                                            shape = RoundedCornerShape(12.dp)
-                                        )
-                                        .padding(vertical = 4.dp)
-                                ) {
-                                    timeoutOptions.forEach { minutes ->
-                                        val isSelected = meshAutoOffMinutes == minutes
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .background(
-                                                    if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                                                    else Color.Transparent
-                                                )
-                                                .clickable {
-                                                    onSetMeshAutoOffMinutes(minutes)
-                                                    meshTimeoutDropdownExpanded = false
-                                                }
-                                                .padding(horizontal = 12.dp, vertical = 9.dp)
-                                                .testTag("settings_mesh_timeout_${minutes}m"),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Text(
-                                                text = if (minutes == 0) "Never (Stay On)" else "$minutes min",
-                                                fontFamily = JetBrainsMonoFontFamily,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            if (isSelected) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Check,
-                                                    contentDescription = "Selected",
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                            }
-                                        }
                                     }
                                 }
                             }
@@ -2298,7 +2256,7 @@ fun ThemeSettingsModal(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Text(
-                                        text = "Smart Photo Loading",
+                                        text = strings.smartPhotoLoading,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onSurface,
@@ -2356,7 +2314,7 @@ fun ThemeSettingsModal(
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Text(
-                                            text = "Scan Count Schedule",
+                                            text = strings.scanCountSchedule,
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.Medium,
                                             color = MaterialTheme.colorScheme.onSurface,
@@ -2397,7 +2355,7 @@ fun ThemeSettingsModal(
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Text(
-                                                text = "Active Shift Window",
+                                                text = strings.activeShiftWindow,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
@@ -2406,59 +2364,61 @@ fun ThemeSettingsModal(
                                                     .weight(1f, fill = false)
                                                     .padding(end = 6.dp)
                                             )
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                Surface(
-                                                    onClick = { editingScheduleTimeTarget = "START" },
-                                                    shape = RoundedCornerShape(8.dp),
-                                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                                    border = BorderStroke(
-                                                        1.dp,
-                                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
-                                                    ),
-                                                    modifier = Modifier.testTag("settings_scan_schedule_start_chip")
+                                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                                 ) {
+                                                    Surface(
+                                                        onClick = { editingScheduleTimeTarget = "START" },
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                                        border = BorderStroke(
+                                                            1.dp,
+                                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+                                                        ),
+                                                        modifier = Modifier.testTag("settings_scan_schedule_start_chip")
+                                                    ) {
+                                                        Text(
+                                                            text = formatScheduleTime12h(scanScheduleStartMinutes),
+                                                            fontFamily = JetBrainsMonoFontFamily,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                            maxLines = 1,
+                                                            softWrap = false,
+                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                                        )
+                                                    }
                                                     Text(
-                                                        text = formatScheduleTime12h(scanScheduleStartMinutes),
-                                                        fontFamily = JetBrainsMonoFontFamily,
-                                                        style = MaterialTheme.typography.labelSmall,
+                                                        text = "–",
+                                                        style = MaterialTheme.typography.labelMedium,
                                                         fontWeight = FontWeight.Bold,
-                                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                         maxLines = 1,
-                                                        softWrap = false,
-                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                                        softWrap = false
                                                     )
-                                                }
-                                                Text(
-                                                    text = "–",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    maxLines = 1,
-                                                    softWrap = false
-                                                )
-                                                Surface(
-                                                    onClick = { editingScheduleTimeTarget = "END" },
-                                                    shape = RoundedCornerShape(8.dp),
-                                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                                    border = BorderStroke(
-                                                        1.dp,
-                                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
-                                                    ),
-                                                    modifier = Modifier.testTag("settings_scan_schedule_end_chip")
-                                                ) {
-                                                    Text(
-                                                        text = formatScheduleTime12h(scanScheduleEndMinutes),
-                                                        fontFamily = JetBrainsMonoFontFamily,
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                        maxLines = 1,
-                                                        softWrap = false,
-                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                                                    )
+                                                    Surface(
+                                                        onClick = { editingScheduleTimeTarget = "END" },
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                                        border = BorderStroke(
+                                                            1.dp,
+                                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+                                                        ),
+                                                        modifier = Modifier.testTag("settings_scan_schedule_end_chip")
+                                                    ) {
+                                                        Text(
+                                                            text = formatScheduleTime12h(scanScheduleEndMinutes),
+                                                            fontFamily = JetBrainsMonoFontFamily,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                            maxLines = 1,
+                                                            softWrap = false,
+                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -2499,7 +2459,7 @@ fun ThemeSettingsModal(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Text(
-                                        text = "Recently Deleted",
+                                        text = strings.recentlyDeleted,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onSurface,
@@ -2521,8 +2481,8 @@ fun ThemeSettingsModal(
                                         )
                                     ) {
                                         Text(
-                                            text = "${recentlyDeletedItems.size} item(s)",
-                                            fontFamily = JetBrainsMonoFontFamily,
+                                            text = formatItemsCount(isAppArabic, recentlyDeletedItems.size),
+                                            fontFamily = if (isAppArabic) null else JetBrainsMonoFontFamily,
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -2568,7 +2528,7 @@ fun ThemeSettingsModal(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Text(
-                                        text = "Auto-Check Updates",
+                                        text = strings.autoCheckUpdates,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onSurface,
@@ -2625,7 +2585,7 @@ fun ThemeSettingsModal(
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Text(
-                                            text = "Item Maintenance",
+                                            text = strings.itemMaintenance,
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.Medium,
                                             color = MaterialTheme.colorScheme.onSurface,
@@ -2648,8 +2608,8 @@ fun ThemeSettingsModal(
                                                 )
                                             ) {
                                                 Text(
-                                                    text = "${maintenanceCommands.size} call(s)",
-                                                    fontFamily = JetBrainsMonoFontFamily,
+                                                    text = formatCallsCount(isAppArabic, maintenanceCommands.size),
+                                                    fontFamily = if (isAppArabic) null else JetBrainsMonoFontFamily,
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.Bold,
                                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -2666,6 +2626,7 @@ fun ThemeSettingsModal(
                                     }
                                 }
                             }
+                        }
                         }
                     } else if (pageDepth == 2) {
                         KeywordsManagementSubPanel(
@@ -2690,6 +2651,8 @@ fun ThemeSettingsModal(
                             onSelectDate = onSelectAnalyticsDate,
                             onTriggerPeerSync = onTriggerPeerSync,
                             onFetchTopItemsForRange = onFetchTopItemsForRange,
+                            pendingMilestone = pendingMilestone,
+                            onDismissMilestone = onDismissMilestone,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(analyticsBodyHeight)
@@ -2729,9 +2692,229 @@ fun ThemeSettingsModal(
                     } else if (pageDepth == 6) {
                         AppGuideContent(
                             isAdminMode = isAdminMode,
-                            isArabic = isGuideArabic,
+                            isArabic = isAppArabic,
                             modifier = Modifier.height(keywordsBodyHeight)
                         )
+                    }
+                }
+            }
+        }
+    }
+
+    activePopover?.let { target ->
+        val popoverWidth = when (target) {
+            SettingsPopoverTarget.THEME -> 230.dp
+            SettingsPopoverTarget.CURRENCY -> 150.dp
+            SettingsPopoverTarget.TYPO_COUNT -> 210.dp
+            SettingsPopoverTarget.MESH_TIMEOUT -> 210.dp
+        }
+        val canUnlockRandom = target == SettingsPopoverTarget.THEME && AppThemePreset.RANDOM !in unlockedSecretThemes
+        AnchoredSettingsPopover(
+            anchorBounds = popoverAnchorBounds[target],
+            isArabic = isAppArabic,
+            popoverWidth = popoverWidth,
+            maxHeight = 300.dp,
+            onDismiss = { activePopover = null },
+            onBottomOverscrollAttempt = if (canUnlockRandom) {
+                {
+                    themeOverscrollCount += 1
+                    if (themeOverscrollCount >= 7) {
+                        themeOverscrollCount = 0
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onUnlockRandomTheme()
+                        randomUnlockScrollKey += 1
+                    } else {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                }
+            } else null,
+            autoScrollToBottomKey = if (target == SettingsPopoverTarget.THEME) randomUnlockScrollKey else 0
+        ) {
+            when (target) {
+                SettingsPopoverTarget.THEME -> {
+                    val visiblePresets = AppThemePreset.entries.filter { !it.isSecret || it in unlockedSecretThemes }
+                    visiblePresets.forEach { preset ->
+                        val selected = preset == currentPreset
+                        val swatchColor = if (isLightMode) preset.lightPrimary else preset.primary
+                        val swatchContainer = if (isLightMode) preset.lightPrimaryContainer else preset.primaryContainer
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) swatchContainer else Color.Transparent)
+                                .clickable {
+                                    onSelectPreset(preset)
+                                    activePopover = null
+                                }
+                                .padding(horizontal = 12.dp, vertical = 9.dp)
+                                .testTag("theme_option_${preset.id}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .clip(CircleShape)
+                                        .background(swatchContainer)
+                                        .border(1.dp, swatchColor, CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (preset == AppThemePreset.RANDOM) {
+                                        Icon(
+                                            imageVector = Icons.Default.Shuffle,
+                                            contentDescription = null,
+                                            tint = swatchColor,
+                                            modifier = Modifier.size(11.dp)
+                                        )
+                                    } else {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(10.dp)
+                                                .clip(CircleShape)
+                                                .background(swatchColor)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = formatThemePresetLabel(isAppArabic, preset),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (selected) swatchColor else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = "Selected",
+                                    tint = swatchColor,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                SettingsPopoverTarget.CURRENCY -> {
+                    currencyOptions.forEach { curr ->
+                        val isSelected = curr.equals(selectedCurrency, ignoreCase = true)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                                    else Color.Transparent
+                                )
+                                .clickable {
+                                    onSetSelectedCurrency(curr)
+                                    activePopover = null
+                                }
+                                .padding(horizontal = 12.dp, vertical = 9.dp)
+                                .testTag("currency_option_$curr"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = curr,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                            )
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = "Selected",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                SettingsPopoverTarget.TYPO_COUNT -> {
+                    (0..4).forEach { count ->
+                        val isSelected = typoMaxChars == count
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                                    else Color.Transparent
+                                )
+                                .clickable {
+                                    onSetTypoMaxChars(count)
+                                    activePopover = null
+                                }
+                                .padding(horizontal = 12.dp, vertical = 9.dp)
+                                .testTag("typo_char_count_option_$count"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = formatTypoCharsCount(isAppArabic, count),
+                                fontFamily = if (isAppArabic) null else JetBrainsMonoFontFamily,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                            )
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = "Selected",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                SettingsPopoverTarget.MESH_TIMEOUT -> {
+                    timeoutOptions.forEach { minutes ->
+                        val isSelected = meshAutoOffMinutes == minutes
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                                    else Color.Transparent
+                                )
+                                .clickable {
+                                    onSetMeshAutoOffMinutes(minutes)
+                                    activePopover = null
+                                }
+                                .padding(horizontal = 12.dp, vertical = 9.dp)
+                                .testTag("settings_mesh_timeout_${minutes}m"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = formatMinutesLong(isAppArabic, minutes),
+                                fontFamily = if (isAppArabic) null else JetBrainsMonoFontFamily,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                            )
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = "Selected",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -2748,16 +2931,20 @@ fun ThemeSettingsModal(
             initialMinute = normalizedInit % 60,
             is24Hour = false
         )
+        RtlContentBlock(isArabic = isAppArabic) {
         AlertDialog(
             onDismissRequest = { editingScheduleTimeTarget = null },
             properties = DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier.fillMaxWidth(0.92f),
             title = {
-                Text(
-                    text = if (isStart) "Select Shift Start Time" else "Select Shift End Time",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
+                RtlContentBlock(isArabic = isAppArabic) {
+                    Text(
+                        text = if (isStart) strings.selectShiftStartTime else strings.selectShiftEndTime,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             },
             text = {
                 Box(
@@ -2781,7 +2968,8 @@ fun ThemeSettingsModal(
                         )
                     )
                     CompositionLocalProvider(
-                        LocalDensity provides Density(currentDensity.density, fontScale = 1f)
+                        LocalDensity provides Density(currentDensity.density, fontScale = 1f),
+                        LocalLayoutDirection provides LayoutDirection.Ltr
                     ) {
                         MaterialTheme(typography = singleLineTimePickerTypography) {
                             TimePicker(state = timePickerState)
@@ -2802,7 +2990,7 @@ fun ThemeSettingsModal(
                     },
                     modifier = Modifier.testTag("scan_schedule_time_confirm_button")
                 ) {
-                    Text("Save")
+                    Text(strings.save)
                 }
             },
             dismissButton = {
@@ -2810,10 +2998,76 @@ fun ThemeSettingsModal(
                     onClick = { editingScheduleTimeTarget = null },
                     modifier = Modifier.testTag("scan_schedule_time_cancel_button")
                 ) {
-                    Text("Cancel")
+                    Text(strings.cancel)
                 }
             }
         )
+        }
+    }
+
+    val targetLanguage = pendingLanguageSwitch
+    if (targetLanguage != null) {
+        val switchingToArabic = targetLanguage == AppLanguage.ARABIC
+        RtlContentBlock(isArabic = switchingToArabic) {
+        AlertDialog(
+            onDismissRequest = { pendingLanguageSwitch = null },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = {
+                RtlContentBlock(isArabic = switchingToArabic) {
+                    Text(
+                        text = if (switchingToArabic) {
+                            strings.languageConfirmSwitchToArabicTitle
+                        } else {
+                            strings.languageConfirmSwitchToEnglishTitle
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            text = {
+                RtlContentBlock(isArabic = switchingToArabic) {
+                    Text(
+                        text = if (switchingToArabic) {
+                            strings.languageConfirmSwitchToArabicBody
+                        } else {
+                            strings.languageConfirmSwitchToEnglishBody
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onSetAppLanguage(targetLanguage)
+                        pendingLanguageSwitch = null
+                    },
+                    modifier = Modifier.testTag("language_confirm_button")
+                ) {
+                    Text(
+                        text = if (switchingToArabic) {
+                            strings.languageConfirmSwitchToArabicAction
+                        } else {
+                            strings.languageConfirmSwitchToEnglishAction
+                        }
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingLanguageSwitch = null },
+                    modifier = Modifier.testTag("language_cancel_button")
+                ) {
+                    Text(if (switchingToArabic) "إلغاء" else "Cancel")
+                }
+            }
+        )
+        }
     }
 }
 
@@ -2872,7 +3126,7 @@ private fun RecentlyDeletedSubPanel(
                         .testTag("recently_deleted_empty_state")
                 ) {
                     Text(
-                        text = "No recently deleted items.",
+                        text = LocalAppStrings.current.noRecentlyDeletedItems,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -2900,7 +3154,7 @@ private fun RecentlyDeletedSubPanel(
                             .testTag("recently_deleted_select_mode_button")
                     ) {
                         Text(
-                            text = "Select",
+                            text = LocalAppStrings.current.selectAction,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1
@@ -2923,7 +3177,7 @@ private fun RecentlyDeletedSubPanel(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "Restore All",
+                            text = LocalAppStrings.current.restoreAll,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -2951,7 +3205,7 @@ private fun RecentlyDeletedSubPanel(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "Delete All",
+                            text = LocalAppStrings.current.deleteAll,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -2969,7 +3223,7 @@ private fun RecentlyDeletedSubPanel(
                         modifier = Modifier.height(34.dp)
                     ) {
                         Text(
-                            text = "Cancel",
+                            text = LocalAppStrings.current.cancel,
                             style = MaterialTheme.typography.labelMedium,
                             maxLines = 1
                         )
@@ -2989,7 +3243,7 @@ private fun RecentlyDeletedSubPanel(
                             .testTag("recently_deleted_select_all_button")
                     ) {
                         Text(
-                            text = if (allSelected) "None" else "All",
+                            text = if (allSelected) LocalAppStrings.current.noneSelection else LocalAppStrings.current.allCategory,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1
@@ -3012,7 +3266,7 @@ private fun RecentlyDeletedSubPanel(
                             .testTag("recently_deleted_restore_selected_button")
                     ) {
                         Text(
-                            text = "Restore (${selectedEntryIds.size})",
+                            text = "${LocalAppStrings.current.restore} (${isolateLtr(selectedEntryIds.size.toString())})",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -3037,7 +3291,7 @@ private fun RecentlyDeletedSubPanel(
                             .testTag("recently_deleted_delete_selected_button")
                     ) {
                         Text(
-                            text = "Delete (${selectedEntryIds.size})",
+                            text = "${LocalAppStrings.current.delete} (${isolateLtr(selectedEntryIds.size.toString())})",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -3220,7 +3474,7 @@ private fun RecentlyDeletedSubPanel(
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = "Restore",
+                                            text = LocalAppStrings.current.restore,
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -3244,7 +3498,7 @@ private fun RecentlyDeletedSubPanel(
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = "Delete",
+                                            text = LocalAppStrings.current.delete,
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
@@ -3262,11 +3516,23 @@ private fun RecentlyDeletedSubPanel(
 
     val confirmIds = pendingDeleteConfirmIds
     if (confirmIds != null) {
+        val dlgStrings = LocalAppStrings.current
+        val dlgIsArabic = LocalIsArabic.current
+        RtlContentBlock(isArabic = dlgIsArabic) {
         AlertDialog(
             onDismissRequest = { pendingDeleteConfirmIds = null },
-            title = { Text("Delete Permanently?") },
+            title = {
+                RtlContentBlock(isArabic = dlgIsArabic) {
+                    Text(dlgStrings.deletePermanentlyTitle, modifier = Modifier.fillMaxWidth())
+                }
+            },
             text = {
-                Text("Permanently delete ${confirmIds.size} item(s)? This cannot be undone.")
+                RtlContentBlock(isArabic = dlgIsArabic) {
+                    Text(
+                        formatDeletePermanentlyBody(dlgIsArabic, confirmIds.size),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             },
             confirmButton = {
                 Button(
@@ -3281,15 +3547,16 @@ private fun RecentlyDeletedSubPanel(
                         contentColor = MaterialTheme.colorScheme.onError
                     )
                 ) {
-                    Text("Delete (${confirmIds.size})")
+                    Text("${dlgStrings.delete} (${isolateLtr(confirmIds.size.toString())})")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingDeleteConfirmIds = null }) {
-                    Text("Cancel")
+                    Text(dlgStrings.cancel)
                 }
             }
         )
+        }
     }
 }
 
@@ -3477,7 +3744,7 @@ private fun KeywordsManagementSubPanel(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "New",
+                        text = LocalAppStrings.current.newAction,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -3488,7 +3755,7 @@ private fun KeywordsManagementSubPanel(
 
             if (normalizedQuery.isNotEmpty() && filteredEntries.isNotEmpty()) {
                 Text(
-                    text = "Found in ${filteredEntries.size} of ${keywordGroups.size} group(s)",
+                    text = formatFoundInGroups(LocalIsArabic.current, filteredEntries.size, keywordGroups.size),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 2.dp)
@@ -3512,7 +3779,7 @@ private fun KeywordsManagementSubPanel(
                     modifier = Modifier.height(34.dp)
                 ) {
                     Text(
-                        text = "Cancel",
+                        text = LocalAppStrings.current.cancel,
                         style = MaterialTheme.typography.labelMedium,
                         maxLines = 1
                     )
@@ -3534,7 +3801,7 @@ private fun KeywordsManagementSubPanel(
                         .testTag("keywords_select_all_button")
                 ) {
                     Text(
-                        text = if (allVisibleSelected) "None" else "All",
+                        text = if (allVisibleSelected) LocalAppStrings.current.noneSelection else LocalAppStrings.current.allCategory,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1
@@ -3567,7 +3834,7 @@ private fun KeywordsManagementSubPanel(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "Delete (${selectedGroupIds.size})",
+                        text = "${LocalAppStrings.current.delete} (${isolateLtr(selectedGroupIds.size.toString())})",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -3600,7 +3867,7 @@ private fun KeywordsManagementSubPanel(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = "No keyword groups yet. Link equivalent words so search finds all of them.",
+                            text = LocalAppStrings.current.noKeywordGroupsYet,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -3617,7 +3884,7 @@ private fun KeywordsManagementSubPanel(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "New Keyword Group",
+                                text = LocalAppStrings.current.newKeywordGroup,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold
                             )
@@ -3649,7 +3916,7 @@ private fun KeywordsManagementSubPanel(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = "\"$trimmedQuery\" was not found in any group.",
+                            text = formatQueryNotFoundInGroups(LocalIsArabic.current, trimmedQuery),
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 textDirection = TextDirection.ContentOrRtl
                             ),
@@ -3675,7 +3942,7 @@ private fun KeywordsManagementSubPanel(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Create group with \"$trimmedQuery\"",
+                                text = formatCreateGroupWithQuery(LocalIsArabic.current, trimmedQuery),
                                 style = MaterialTheme.typography.labelMedium.copy(
                                     textDirection = TextDirection.ContentOrRtl
                                 ),
@@ -3717,21 +3984,30 @@ private fun KeywordsManagementSubPanel(
     }
 
     pendingDeleteIds?.let { idsToDelete ->
+        val kwStrings = LocalAppStrings.current
+        val kwIsArabic = LocalIsArabic.current
+        RtlContentBlock(isArabic = kwIsArabic) {
         AlertDialog(
             onDismissRequest = { pendingDeleteIds = null },
             title = {
-                Text(
-                    text = if (idsToDelete.size == 1) "Delete Keyword Group?" else "Delete Keyword Groups?",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
+                RtlContentBlock(isArabic = kwIsArabic) {
+                    Text(
+                        text = if (idsToDelete.size == 1) kwStrings.deleteKeywordGroupTitle else kwStrings.deleteKeywordGroupsTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             },
             text = {
-                Text(
-                    text = "Permanently delete ${idsToDelete.size} selected keyword group(s)? This cannot be undone.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                RtlContentBlock(isArabic = kwIsArabic) {
+                    Text(
+                        text = formatDeleteKeywordGroupsBody(kwIsArabic, idsToDelete.size),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             },
             confirmButton = {
                 Button(
@@ -3747,7 +4023,7 @@ private fun KeywordsManagementSubPanel(
                     ),
                     modifier = Modifier.testTag("confirm_delete_keyword_groups_button")
                 ) {
-                    Text("Delete (${idsToDelete.size})", fontWeight = FontWeight.Bold)
+                    Text("${kwStrings.delete} (${isolateLtr(idsToDelete.size.toString())})", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -3755,10 +4031,11 @@ private fun KeywordsManagementSubPanel(
                     onClick = { pendingDeleteIds = null },
                     modifier = Modifier.testTag("cancel_delete_keyword_groups_button")
                 ) {
-                    Text("Cancel")
+                    Text(kwStrings.cancel)
                 }
             }
         )
+        }
     }
 
     editorTarget?.let { target ->
@@ -3838,15 +4115,17 @@ private fun KeywordSearchInputBox(
                         contentAlignment = Alignment.CenterStart
                     ) {
                         if (value.isEmpty()) {
-                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            val phIsArabic = LocalIsArabic.current
+                            CompositionLocalProvider(LocalLayoutDirection provides if (phIsArabic) LayoutDirection.Rtl else LayoutDirection.Ltr) {
                                 Text(
-                                    text = "Search keywords…",
+                                    text = LocalAppStrings.current.searchKeywordsPlaceholder,
                                     style = MaterialTheme.typography.bodySmall.copy(
-                                        textDirection = TextDirection.Ltr
+                                        textDirection = if (phIsArabic) TextDirection.Rtl else TextDirection.Ltr
                                     ),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.fillMaxWidth()
                                 )
                             }
                         }
@@ -4132,8 +4411,8 @@ private fun KeywordGroupEditorModal(
                 .testTag("keyword_editor_modal"),
             shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            tonalElevation = 8.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.20f)),
+            tonalElevation = 0.dp,
             shadowElevation = 10.dp
         ) {
             Column(
@@ -4149,10 +4428,16 @@ private fun KeywordGroupEditorModal(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (isEditMode) "Edit Keyword Group" else "New Keyword Group",
+                        text = if (isEditMode) LocalAppStrings.current.editKeywordGroup else LocalAppStrings.current.newKeywordGroup,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = if (LocalIsArabic.current) TextAlign.End else TextAlign.Start,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = if (LocalIsArabic.current) 8.dp else 0.dp)
                     )
                     IconButton(
                         onClick = {
@@ -4164,7 +4449,7 @@ private fun KeywordGroupEditorModal(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
+                            contentDescription = LocalAppStrings.current.close,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -4183,9 +4468,9 @@ private fun KeywordGroupEditorModal(
                             if (inlineNotice != null) inlineNotice = null
                         },
                         placeholder = if (editingWordIndex != null) {
-                            "Edit word…"
+                            if (LocalIsArabic.current) "تعديل الكلمة…" else "Edit word…"
                         } else {
-                            "Add words (comma separated)"
+                            if (LocalIsArabic.current) "أضف كلمات (مفصولة بفاصلة)" else "Add words (comma separated)"
                         },
                         onDone = submitAddOrUpdate,
                         modifier = Modifier
@@ -4204,7 +4489,7 @@ private fun KeywordGroupEditorModal(
                                 .testTag("keyword_editor_update_word_button")
                         ) {
                             Text(
-                                text = "Update",
+                                text = LocalAppStrings.current.updateAction,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 softWrap = false
@@ -4220,7 +4505,7 @@ private fun KeywordGroupEditorModal(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Close,
-                                contentDescription = "Cancel word edit",
+                                contentDescription = LocalAppStrings.current.cancel,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -4242,7 +4527,7 @@ private fun KeywordGroupEditorModal(
                             )
                             Spacer(modifier = Modifier.width(2.dp))
                             Text(
-                                text = "Add",
+                                text = LocalAppStrings.current.addAction,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 softWrap = false
@@ -4259,7 +4544,7 @@ private fun KeywordGroupEditorModal(
                     )
                 } else if (draftWords.isNotEmpty() && editingWordIndex == null) {
                     Text(
-                        text = "Tap a word to edit it in the box above.",
+                        text = LocalAppStrings.current.tapWordToEditHint,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -4282,7 +4567,7 @@ private fun KeywordGroupEditorModal(
                 ) {
                     if (draftWords.isEmpty()) {
                         Text(
-                            text = "Add at least one word to save this group.",
+                            text = LocalAppStrings.current.addAtLeastOneWordHint,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
@@ -4381,7 +4666,7 @@ private fun KeywordGroupEditorModal(
 
                 if (overlappingWords.isNotEmpty()) {
                     Text(
-                        text = "Also in another group: ${overlappingWords.joinToString(", ")}",
+                        text = "${LocalAppStrings.current.alsoInAnotherGroupPrefix} ${overlappingWords.joinToString(", ")}",
                         style = MaterialTheme.typography.labelSmall.copy(
                             textDirection = TextDirection.ContentOrRtl
                         ),
@@ -4413,7 +4698,7 @@ private fun KeywordGroupEditorModal(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "Delete",
+                                text = LocalAppStrings.current.delete,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -4422,6 +4707,7 @@ private fun KeywordGroupEditorModal(
                         Spacer(modifier = Modifier.width(1.dp))
                     }
 
+                    RtlContentBlock(isArabic = LocalIsArabic.current) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -4434,7 +4720,7 @@ private fun KeywordGroupEditorModal(
                             },
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                         ) {
-                            Text("Cancel", style = MaterialTheme.typography.labelMedium)
+                            Text(LocalAppStrings.current.cancel, style = MaterialTheme.typography.labelMedium)
                         }
 
                         Button(
@@ -4456,11 +4742,12 @@ private fun KeywordGroupEditorModal(
                             modifier = Modifier.testTag("keyword_editor_save_button")
                         ) {
                             Text(
-                                text = "Save",
+                                text = LocalAppStrings.current.save,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold
                             )
                         }
+                    }
                     }
                 }
             }
@@ -4468,21 +4755,30 @@ private fun KeywordGroupEditorModal(
     }
 
     if (showDeleteConfirm && existingGroup != null) {
+        val dlgStrings = LocalAppStrings.current
+        val dlgIsArabic = LocalIsArabic.current
+        RtlContentBlock(isArabic = dlgIsArabic) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
             title = {
-                Text(
-                    text = "Delete Keyword Group?",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
+                RtlContentBlock(isArabic = dlgIsArabic) {
+                    Text(
+                        text = dlgStrings.deleteKeywordGroupTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             },
             text = {
-                Text(
-                    text = "Are you sure you want to delete this keyword group (${existingGroup.words.joinToString(", ")})?",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                RtlContentBlock(isArabic = dlgIsArabic) {
+                    Text(
+                        text = formatDeleteSingleKeywordGroupBody(dlgIsArabic, existingGroup.words),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             },
             confirmButton = {
                 Button(
@@ -4496,7 +4792,7 @@ private fun KeywordGroupEditorModal(
                     ),
                     modifier = Modifier.testTag("confirm_delete_keyword_group_button")
                 ) {
-                    Text("Delete", fontWeight = FontWeight.Bold)
+                    Text(dlgStrings.delete, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -4504,10 +4800,11 @@ private fun KeywordGroupEditorModal(
                     onClick = { showDeleteConfirm = false },
                     modifier = Modifier.testTag("cancel_delete_keyword_group_button")
                 ) {
-                    Text("Cancel")
+                    Text(dlgStrings.cancel)
                 }
             }
         )
+        }
     }
 }
 
@@ -4686,6 +4983,187 @@ private fun CompactKeywordInputBox(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun AnchoredSettingsPopover(
+    anchorBounds: ComposeRect?,
+    isArabic: Boolean,
+    popoverWidth: Dp,
+    maxHeight: Dp = 300.dp,
+    onDismiss: () -> Unit,
+    onBottomOverscrollAttempt: (() -> Unit)? = null,
+    autoScrollToBottomKey: Int = 0,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    InWindowModalOverlay(
+        onDismiss = onDismiss,
+        handleBackPress = true,
+        dismissOnScrimClick = true,
+        scrimAlpha = 0.16f,
+        horizontalPadding = 0.dp,
+        verticalPadding = 0.dp,
+        contentAlignment = Alignment.TopStart
+    ) {
+        val density = LocalDensity.current
+        val layoutDirection = LocalLayoutDirection.current
+        val systemBars = WindowInsets.systemBars
+        val initOriginX = systemBars.getLeft(density, layoutDirection).toFloat()
+        val initOriginY = systemBars.getTop(density).toFloat()
+        var overlayOrigin by remember { mutableStateOf(Offset(initOriginX, initOriginY)) }
+        val openUpwardRef = remember { booleanArrayOf(false) }
+
+        val progress = remember { Animatable(0f) }
+        LaunchedEffect(Unit) {
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
+            )
+        }
+
+        val marginPx = with(density) { 12.dp.roundToPx() }
+        val gapPx = with(density) { 6.dp.roundToPx() }
+
+        Layout(
+            modifier = Modifier
+                .fillMaxSize()
+                .onGloballyPositioned { coords ->
+                    val pos = coords.positionInRoot()
+                    if (pos != overlayOrigin) {
+                        overlayOrigin = pos
+                    }
+                },
+            content = {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.20f)),
+                    tonalElevation = 0.dp,
+                    shadowElevation = 12.dp,
+                    modifier = Modifier
+                        .width(popoverWidth)
+                        .heightIn(max = maxHeight)
+                        .graphicsLayer {
+                            val p = progress.value
+                            val flipUp = openUpwardRef[0]
+                            alpha = p
+                            val scale = 0.90f + (0.10f * p)
+                            scaleX = scale
+                            scaleY = scale
+                            translationY = (1f - p) * (if (flipUp) 10f else -10f)
+                            transformOrigin = TransformOrigin(
+                                pivotFractionX = if (isArabic) 0.14f else 0.86f,
+                                pivotFractionY = if (flipUp) 1f else 0f
+                            )
+                        }
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {}
+                        )
+                ) {
+                    RtlContentBlock(isArabic = isArabic) {
+                        val scrollState = rememberScrollState()
+                        val overscrollThresholdPx = with(density) { 24.dp.toPx() }
+                        val latestOnBottomOverscroll by androidx.compose.runtime.rememberUpdatedState(onBottomOverscrollAttempt)
+                        LaunchedEffect(autoScrollToBottomKey) {
+                            if (autoScrollToBottomKey > 0) {
+                                kotlinx.coroutines.delay(50L)
+                                scrollState.animateScrollTo(scrollState.maxValue)
+                            }
+                        }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .pointerInput(scrollState, overscrollThresholdPx) {
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            val down = awaitFirstDown(
+                                                requireUnconsumed = false,
+                                                pass = PointerEventPass.Initial
+                                            )
+                                            var lastY = down.position.y
+                                            var pullUpAccum = 0f
+                                            var firedThisGesture = false
+                                            while (true) {
+                                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                                val change = event.changes.firstOrNull { it.id == down.id }
+                                                if (change == null || !change.pressed) break
+                                                val dy = change.position.y - lastY
+                                                lastY = change.position.y
+                                                val callback = latestOnBottomOverscroll ?: continue
+                                                val atBottom = scrollState.value >= (scrollState.maxValue - 2).coerceAtLeast(0)
+                                                if (dy > 4f) {
+                                                    pullUpAccum = 0f
+                                                } else if (atBottom && dy < 0f && !firedThisGesture) {
+                                                    pullUpAccum += -dy
+                                                    if (pullUpAccum >= overscrollThresholdPx) {
+                                                        firedThisGesture = true
+                                                        pullUpAccum = 0f
+                                                        callback()
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                .verticalScroll(scrollState)
+                                .padding(horizontal = 6.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            content = content
+                        )
+                    }
+                }
+            }
+        ) { measurables, constraints ->
+            val maxW = (constraints.maxWidth - marginPx * 2).coerceAtLeast(1)
+            val maxH = (constraints.maxHeight - marginPx * 2).coerceAtLeast(1)
+            val childConstraints = constraints.copy(
+                minWidth = 0,
+                minHeight = 0,
+                maxWidth = maxW,
+                maxHeight = maxH
+            )
+            val placeable = measurables.first().measure(childConstraints)
+            val containerW = constraints.maxWidth
+            val containerH = constraints.maxHeight
+
+            val (posX, posY, flipUp) = if (anchorBounds != null) {
+                val localLeft = anchorBounds.left - overlayOrigin.x
+                val localRight = anchorBounds.right - overlayOrigin.x
+                val localTop = anchorBounds.top - overlayOrigin.y
+                val localBottom = anchorBounds.bottom - overlayOrigin.y
+
+                val spaceBelow = containerH - localBottom - gapPx - marginPx
+                val spaceAbove = localTop - gapPx - marginPx
+                val shouldFlipUp = spaceBelow < placeable.height && spaceAbove > spaceBelow
+
+                val rawX = if (isArabic) {
+                    localLeft.roundToInt()
+                } else {
+                    (localRight - placeable.width).roundToInt()
+                }
+                val rawY = if (shouldFlipUp) {
+                    (localTop - gapPx - placeable.height).roundToInt()
+                } else {
+                    (localBottom + gapPx).roundToInt()
+                }
+                val clampedX = rawX.coerceIn(marginPx, (containerW - placeable.width - marginPx).coerceAtLeast(marginPx))
+                val clampedY = rawY.coerceIn(marginPx, (containerH - placeable.height - marginPx).coerceAtLeast(marginPx))
+                Triple(clampedX, clampedY, shouldFlipUp)
+            } else {
+                val cx = ((containerW - placeable.width) / 2).coerceAtLeast(marginPx)
+                val cy = ((containerH - placeable.height) / 2).coerceAtLeast(marginPx)
+                Triple(cx, cy, false)
+            }
+
+            openUpwardRef[0] = flipUp
+
+            layout(containerW, containerH) {
+                placeable.place(posX, posY)
+            }
+        }
     }
 }
 

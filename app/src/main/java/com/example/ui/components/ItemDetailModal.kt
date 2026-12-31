@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -100,6 +101,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.BarcodeItem
 import com.example.data.CategoryEntity
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.i18n.LocalIsArabic
+import com.example.ui.i18n.RtlContentBlock
+import com.example.ui.i18n.formatDeleteItemConfirm
+import com.example.ui.i18n.formatProgressOf
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.util.HighContrastBarcodeCard
 import com.example.util.ScanSoundPlayer
@@ -138,6 +144,8 @@ fun ItemDetailModal(
     DismissOnScreenOffOrStopEffect(onDismiss = onDismiss)
 
     val context = LocalContext.current
+    val strings = LocalAppStrings.current
+    val isArabic = LocalIsArabic.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
@@ -192,6 +200,76 @@ fun ItemDetailModal(
     var copiedMessage by remember { mutableStateOf<String?>(null) }
     var itemPendingDelete by remember { mutableStateOf<BarcodeItem?>(null) }
     var notePopupItem by remember { mutableStateOf<BarcodeItem?>(null) }
+    var isPianoMode by remember { mutableStateOf(false) }
+    val pianoHoldProgress = remember { Animatable(0f) }
+    var activePianoKey by remember { mutableStateOf<Int?>(null) }
+
+    LaunchedEffect(activePianoKey) {
+        if (activePianoKey != null) {
+            delay(180L)
+            activePianoKey = null
+        }
+    }
+
+    LaunchedEffect(pagerState.currentPage) {
+        isPianoMode = false
+        pianoHoldProgress.snapTo(0f)
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            isPianoMode = false
+        }
+    }
+
+    val activityWindow = remember(context) {
+        var ctx = context
+        while (ctx is ContextWrapper) {
+            if (ctx is Activity) break
+            ctx = ctx.baseContext
+        }
+        (ctx as? Activity)?.window
+    }
+    var isBrightnessBoosted by remember { mutableStateOf(false) }
+    var brightnessRestoreJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val savedOriginalBrightness = remember { mutableStateOf<Float?>(null) }
+
+    fun applyBrightnessBoost() {
+        val window = activityWindow ?: return
+        brightnessRestoreJob?.cancel()
+        brightnessRestoreJob = null
+        val attrs = window.attributes
+        if (savedOriginalBrightness.value == null) {
+            savedOriginalBrightness.value = attrs.screenBrightness
+        }
+        attrs.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_FULL
+        window.attributes = attrs
+        isBrightnessBoosted = true
+    }
+
+    fun restoreBrightnessImmediately() {
+        brightnessRestoreJob?.cancel()
+        brightnessRestoreJob = null
+        val original = savedOriginalBrightness.value
+        val window = activityWindow
+        if (original != null && window != null) {
+            val attrs = window.attributes
+            attrs.screenBrightness = original
+            window.attributes = attrs
+        }
+        savedOriginalBrightness.value = null
+        isBrightnessBoosted = false
+    }
+
+    DisposableEffect(activityWindow) {
+        onDispose {
+            restoreBrightnessImmediately()
+        }
+    }
+
+    LaunchedEffect(pagerState.currentPage) {
+        restoreBrightnessImmediately()
+    }
 
     LaunchedEffect(copiedMessage) {
         if (copiedMessage != null) {
@@ -209,50 +287,56 @@ fun ItemDetailModal(
 
     val activeNoteItem = notePopupItem
     if (activeNoteItem != null) {
+        RtlContentBlock(isArabic = isArabic) {
         AlertDialog(
             onDismissRequest = { notePopupItem = null },
             title = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.StickyNote2,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(
-                        text = activeNoteItem.name.ifBlank { "Item Note" },
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            textDirection = TextDirection.ContentOrRtl
-                        ),
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                RtlContentBlock(isArabic = isArabic) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.StickyNote2,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = activeNoteItem.name.ifBlank { strings.itemNoteTitle },
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                textDirection = TextDirection.ContentOrRtl
+                            ),
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             },
             text = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 260.dp)
-                        .verticalScroll(rememberScrollState())
-                        .testTag("detail_item_note_dialog_content")
-                ) {
-                    Text(
-                        text = activeNoteItem.notes,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            textDirection = TextDirection.ContentOrRtl
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface,
+                RtlContentBlock(isArabic = isArabic) {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
-                                copyToClipboard("Note", activeNoteItem.notes, "Note copied")
-                            }
-                    )
+                            .heightIn(max = 260.dp)
+                            .verticalScroll(rememberScrollState())
+                            .testTag("detail_item_note_dialog_content")
+                    ) {
+                        Text(
+                            text = activeNoteItem.notes,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                textDirection = TextDirection.ContentOrRtl
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    copyToClipboard("Note", activeNoteItem.notes, strings.noteCopied)
+                                }
+                        )
+                    }
                 }
             },
             confirmButton = {
@@ -260,19 +344,33 @@ fun ItemDetailModal(
                     onClick = { notePopupItem = null },
                     modifier = Modifier.testTag("close_note_dialog_button")
                 ) {
-                    Text("Close")
+                    Text(strings.close)
                 }
             }
         )
+        }
     }
 
     val pendingDelete = itemPendingDelete
     if (pendingDelete != null) {
+        RtlContentBlock(isArabic = isArabic) {
         AlertDialog(
             onDismissRequest = { itemPendingDelete = null },
-            title = { Text("Delete Item?") },
+            title = {
+                RtlContentBlock(isArabic = isArabic) {
+                    Text(
+                        text = strings.deleteItemTitle,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
             text = {
-                Text("Are you sure you want to delete \"${pendingDelete.name}\" (${pendingDelete.barcode})?")
+                RtlContentBlock(isArabic = isArabic) {
+                    Text(
+                        text = formatDeleteItemConfirm(isArabic, pendingDelete.name, pendingDelete.barcode),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             },
             confirmButton = {
                 Button(
@@ -286,15 +384,16 @@ fun ItemDetailModal(
                     ),
                     modifier = Modifier.testTag("confirm_delete_single_item_button")
                 ) {
-                    Text("Delete")
+                    Text(strings.delete)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { itemPendingDelete = null }) {
-                    Text("Cancel")
+                    Text(strings.cancel)
                 }
             }
         )
+        }
     }
 
     val activity = remember(context) {
@@ -407,8 +506,8 @@ fun ItemDetailModal(
                 ),
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            tonalElevation = 6.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.20f)),
+            tonalElevation = 0.dp,
             shadowElevation = 8.dp
         ) {
             Column(
@@ -431,20 +530,76 @@ fun ItemDetailModal(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.testTag("detail_item_counter_badge")
+                            color = if (isPianoMode) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(
+                                1.dp,
+                                if (isPianoMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .pointerInput(isPianoMode, isSwipeLocked) {
+                                    if (isSwipeLocked) return@pointerInput
+                                    detectTapGestures(
+                                        onTap = {
+                                            if (isPianoMode) {
+                                                isPianoMode = false
+                                                ScanSoundPlayer.playSoftClick()
+                                            }
+                                        },
+                                        onPress = {
+                                            if (isPianoMode) return@detectTapGestures
+                                            var unlocked = false
+                                            val holdJob = scope.launch {
+                                                try {
+                                                    pianoHoldProgress.snapTo(0f)
+                                                    delay(1000L)
+                                                    pianoHoldProgress.animateTo(
+                                                        targetValue = 1f,
+                                                        animationSpec = tween(durationMillis = 4000, easing = LinearEasing)
+                                                    )
+                                                    unlocked = true
+                                                    ScanSoundPlayer.triggerHapticFeedback(durationMs = 45L, amplitude = 200)
+                                                    ScanSoundPlayer.playPianoNote(7)
+                                                    isPianoMode = true
+                                                    pianoHoldProgress.snapTo(0f)
+                                                    copiedMessage = if (isArabic) "اضغط على الباركود للعزف!" else "Tap across the barcode to play!"
+                                                } catch (_: CancellationException) {
+                                                }
+                                            }
+                                            tryAwaitRelease()
+                                            if (!unlocked) {
+                                                holdJob.cancel()
+                                                scope.launch { pianoHoldProgress.snapTo(0f) }
+                                            }
+                                        }
+                                    )
+                                }
+                                .testTag("detail_item_counter_badge")
                         ) {
-                            Text(
-                                text = "${pagerState.currentPage + 1} of ${pagerItems.size}",
-                                fontFamily = JetBrainsMonoFontFamily,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    textDirection = TextDirection.Ltr
-                                ),
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                            )
+                            Box(contentAlignment = Alignment.BottomStart) {
+                                Text(
+                                    text = if (isPianoMode) {
+                                        if (isArabic) "♪ بيانو" else "♪ Piano"
+                                    } else {
+                                        formatProgressOf(isArabic, pagerState.currentPage + 1, pagerItems.size)
+                                    },
+                                    fontFamily = if (isArabic || isPianoMode) null else JetBrainsMonoFontFamily,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        textDirection = if (isArabic) TextDirection.Rtl else TextDirection.Ltr
+                                    ),
+                                    color = if (isPianoMode) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                )
+                                if (!isPianoMode && pianoHoldProgress.value > 0.01f) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(pianoHoldProgress.value.coerceIn(0f, 1f))
+                                            .height(2.dp)
+                                            .background(MaterialTheme.colorScheme.primary)
+                                    )
+                                }
+                            }
                         }
 
                         if (currentItem.category.isNotBlank()) {
@@ -487,7 +642,7 @@ fun ItemDetailModal(
                                         modifier = Modifier.size(13.dp)
                                     )
                                     Text(
-                                        text = "Confidential",
+                                        text = strings.confidential,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onErrorContainer,
                                         fontWeight = FontWeight.Bold,
@@ -516,7 +671,7 @@ fun ItemDetailModal(
                                         modifier = Modifier.size(13.dp)
                                     )
                                     Text(
-                                        text = "Locked",
+                                        text = strings.locked,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                                         fontWeight = FontWeight.Bold,
@@ -643,7 +798,7 @@ fun ItemDetailModal(
                                                 if (!completed) {
                                                     holdJob.cancel()
                                                     scope.launch { closeHoldProgress.snapTo(0f) }
-                                                    copiedMessage = "Hold X to close"
+                                                    copiedMessage = strings.holdXToClose
                                                 }
                                             }
                                         )
@@ -772,7 +927,7 @@ fun ItemDetailModal(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable {
-                                    copyToClipboard("Item Name", pageItem.name, "Name copied")
+                                    copyToClipboard("Item Name", pageItem.name, strings.nameCopied)
                                 }
                                 .padding(horizontal = 8.dp, vertical = 1.dp)
                                 .testTag("detail_item_name_copy")
@@ -814,7 +969,7 @@ fun ItemDetailModal(
                                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
                                         modifier = Modifier
                                             .clickable {
-                                                copyToClipboard("Price", formattedPrice, "Price copied")
+                                                copyToClipboard("Price", formattedPrice, strings.priceCopied)
                                             }
                                             .testTag("detail_item_price_badge")
                                     ) {
@@ -855,7 +1010,7 @@ fun ItemDetailModal(
                                                 modifier = Modifier.size(14.dp)
                                             )
                                             Text(
-                                                text = "View Note",
+                                                text = strings.viewNote,
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = MaterialTheme.colorScheme.onSurface
@@ -907,18 +1062,86 @@ fun ItemDetailModal(
                             }
                         }
 
-                        // High-Contrast Barcode to Scan — tapping the barcode copies the barcode to the clipboard
-                        HighContrastBarcodeCard(
-                            barcodeNumber = pageItem.barcode,
-                            barHeight = 96.dp,
-                            verticalPadding = 8.dp,
-                            textSpacerHeight = 4.dp,
-                            modifier = Modifier
-                                .clickable {
-                                    copyToClipboard("Barcode", pageItem.barcode, "Barcode copied")
+                        // High-Contrast Barcode to Scan — tap copies (or plays note in Piano Mode), hold (550ms) boosts brightness
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            HighContrastBarcodeCard(
+                                barcodeNumber = pageItem.barcode,
+                                barHeight = 96.dp,
+                                verticalPadding = 8.dp,
+                                textSpacerHeight = 4.dp,
+                                modifier = Modifier
+                                    .then(
+                                        if (isBrightnessBoosted || isPianoMode) {
+                                            Modifier.border(
+                                                width = 2.dp,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                shape = RoundedCornerShape(14.dp)
+                                            )
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                                    .pointerInput(pageItem.barcode, isPianoMode) {
+                                        if (isPianoMode) {
+                                            detectTapGestures(
+                                                onTap = { offset ->
+                                                    val widthPx = size.width.coerceAtLeast(1)
+                                                    val noteIdx = ((offset.x / widthPx.toFloat()) * 8f).toInt().coerceIn(0, 7)
+                                                    activePianoKey = noteIdx
+                                                    ScanSoundPlayer.playPianoNote(noteIdx)
+                                                }
+                                            )
+                                        } else {
+                                            detectTapGestures(
+                                                onPress = {
+                                                    var boostTriggered = false
+                                                    val holdJob = scope.launch {
+                                                        delay(550L)
+                                                        boostTriggered = true
+                                                        ScanSoundPlayer.triggerHapticFeedback(durationMs = 35L, amplitude = 190)
+                                                        ScanSoundPlayer.playSoftClick()
+                                                        applyBrightnessBoost()
+                                                    }
+                                                    val released = tryAwaitRelease()
+                                                    if (!boostTriggered) {
+                                                        holdJob.cancel()
+                                                        if (released) {
+                                                            copyToClipboard("Barcode", pageItem.barcode, strings.barcodeCopied)
+                                                        }
+                                                    } else {
+                                                        brightnessRestoreJob?.cancel()
+                                                        brightnessRestoreJob = scope.launch {
+                                                            delay(3000L)
+                                                            restoreBrightnessImmediately()
+                                                        }
+                                                    }
+                                                }
+                                            )
+                                        }
+                                    }
+                                    .testTag("high_contrast_barcode_card")
+                            )
+                            val pianoKey = activePianoKey
+                            if (isPianoMode && pianoKey != null) {
+                                Row(
+                                    modifier = Modifier
+                                        .matchParentSize()
+                                        .clip(RoundedCornerShape(14.dp))
+                                ) {
+                                    for (k in 0..7) {
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
+                                                .background(
+                                                    if (k == pianoKey) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                                                    else Color.Transparent
+                                                )
+                                        )
+                                    }
                                 }
-                                .testTag("high_contrast_barcode_card")
-                        )
+                            }
+                        }
                     }
                 }
 
@@ -933,19 +1156,21 @@ fun ItemDetailModal(
                         enabled = !isSwipeLocked,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                         colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
                             contentColor = MaterialTheme.colorScheme.error
                         ),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.42f)),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("delete_item_button")
                     ) {
                         Icon(
                             imageVector = Icons.Default.DeleteOutline,
-                            contentDescription = "Delete",
+                            contentDescription = strings.delete,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Delete", maxLines = 1, softWrap = false)
+                        Text(strings.delete, maxLines = 1, softWrap = false)
                     }
 
                     FilledTonalButton(
@@ -956,18 +1181,19 @@ fun ItemDetailModal(
                             containerColor = MaterialTheme.colorScheme.primaryContainer,
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                         ),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("detail_beam_button")
                     ) {
                         Icon(
                             imageVector = Icons.Default.Sensors,
-                            contentDescription = "Beam",
+                            contentDescription = strings.beam,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Beam", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        Text(strings.beam, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
 
                     Button(
@@ -984,11 +1210,11 @@ fun ItemDetailModal(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Edit,
-                            contentDescription = "Edit",
+                            contentDescription = strings.edit,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Edit", maxLines = 1, softWrap = false)
+                        Text(strings.edit, maxLines = 1, softWrap = false)
                     }
                 }
             }

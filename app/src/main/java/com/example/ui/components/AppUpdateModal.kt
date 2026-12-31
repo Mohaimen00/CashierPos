@@ -6,6 +6,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,6 +67,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -84,7 +86,6 @@ import com.example.util.ReleaseNoteSection
 fun AppUpdateModal(
     updateState: AppUpdateUiState,
     isArabic: Boolean = false,
-    onSetArabic: (Boolean) -> Unit = {},
     onStartDownload: () -> Unit,
     onInstallNow: () -> Unit,
     onRetry: () -> Unit,
@@ -120,16 +121,18 @@ fun AppUpdateModal(
                 .widthIn(max = 560.dp)
                 .heightIn(min = minCardHeight, max = maxCardHeight)
                 .animateModalSurfaceEntrance(onDragDismiss = { if (canDismiss) onDismiss() })
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                )
                 .testTag("app_update_modal"),
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            tonalElevation = 6.dp
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.20f)),
+            tonalElevation = 0.dp
         ) {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.fillMaxWidth()) {
                     // --- Pinned Visual Header ---
                     val headerIcon = when (updateState.phase) {
                         AppUpdatePhase.DOWNLOADING -> Icons.Default.Download
@@ -226,31 +229,39 @@ fun AppUpdateModal(
                                         }
                                     }
 
-                                    Column(modifier = Modifier.weight(1f)) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        horizontalAlignment = if (isArabic) Alignment.End else Alignment.Start
+                                    ) {
                                         Text(
                                             text = headerTitle,
-                                            style = MaterialTheme.typography.titleMedium,
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                textDirection = if (isArabic) TextDirection.Rtl else TextDirection.Ltr
+                                            ),
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onSurface,
+                                            textAlign = if (isArabic) TextAlign.End else TextAlign.Start,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(end = if (isArabic) 4.dp else 0.dp)
                                         )
                                         Text(
                                             text = headerSubtitle,
-                                            style = MaterialTheme.typography.bodySmall,
+                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                textDirection = if (isArabic) TextDirection.Rtl else TextDirection.Ltr
+                                            ),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            textAlign = if (isArabic) TextAlign.End else TextAlign.Start,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(end = if (isArabic) 4.dp else 0.dp)
                                         )
                                     }
                                 }
-
-                                // Compact EN | عربي toggle pill matching AppGuideModal
-                                UpdateLanguageTogglePill(
-                                    isArabic = isArabic,
-                                    onToggle = { onSetArabic(!isArabic) },
-                                    modifier = Modifier.testTag("app_update_lang_toggle")
-                                )
 
                                 if (canDismiss) {
                                     IconButton(
@@ -268,6 +279,9 @@ fun AppUpdateModal(
                             }
 
                             if (release != null) {
+                                CompositionLocalProvider(
+                                    LocalLayoutDirection provides if (isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
+                                ) {
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
                                     color = MaterialTheme.colorScheme.surface,
@@ -334,6 +348,7 @@ fun AppUpdateModal(
                                         }
                                     }
                                 }
+                                }
                             }
                         }
                     }
@@ -349,6 +364,9 @@ fun AppUpdateModal(
                             .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        CompositionLocalProvider(
+                            LocalLayoutDirection provides if (isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
+                        ) {
                         when (updateState.phase) {
                             AppUpdatePhase.AVAILABLE,
                             AppUpdatePhase.UP_TO_DATE -> {
@@ -495,11 +513,15 @@ fun AppUpdateModal(
 
                             else -> Unit
                         }
+                        }
                     }
 
                     // --- Pinned Bottom Action Bar ---
                     if (updateState.phase != AppUpdatePhase.DOWNLOADING) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        CompositionLocalProvider(
+                            LocalLayoutDirection provides if (isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
+                        ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -623,8 +645,8 @@ fun AppUpdateModal(
                                 }
                             }
                         }
+                        }
                     }
-                }
             }
         }
     }
@@ -708,70 +730,6 @@ private fun ReleaseNotesBody(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(14.dp)
             )
-        }
-    }
-}
-
-@Composable
-private fun UpdateLanguageTogglePill(
-    isArabic: Boolean,
-    onToggle: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        shape = RoundedCornerShape(999.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = modifier
-            .clip(RoundedCornerShape(999.dp))
-            .clickable(onClick = onToggle)
-    ) {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Row(
-                modifier = Modifier.padding(2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(
-                            if (!isArabic) MaterialTheme.colorScheme.primary else Color.Transparent
-                        )
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "EN",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = if (!isArabic) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(
-                            if (isArabic) MaterialTheme.colorScheme.primary else Color.Transparent
-                        )
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "عربي",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isArabic) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    )
-                }
-            }
         }
     }
 }

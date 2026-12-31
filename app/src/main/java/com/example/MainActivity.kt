@@ -13,6 +13,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.PosMainScreen
 import com.example.ui.PosViewModel
+import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.ArabicStrings
+import com.example.ui.i18n.EnglishStrings
+import com.example.ui.i18n.LocalAppLanguage
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.i18n.LocalIsArabic
 import com.example.ui.theme.MyApplicationTheme
 import com.example.util.BeamNotificationHelper
 
@@ -83,6 +89,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             val rootState by posViewModel.rootState.collectAsStateWithLifecycle()
             val isLightMode = rootState.isLightMode
+            val appLanguage = rootState.appLanguage
+            val isArabic = appLanguage == AppLanguage.ARABIC
 
             DisposableEffect(isLightMode) {
                 enableEdgeToEdge(
@@ -105,10 +113,16 @@ class MainActivity : ComponentActivity() {
                 )
                 onDispose {}
             }
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            CompositionLocalProvider(
+                LocalLayoutDirection provides LayoutDirection.Ltr,
+                LocalAppLanguage provides appLanguage,
+                LocalIsArabic provides isArabic,
+                LocalAppStrings provides if (isArabic) ArabicStrings else EnglishStrings
+            ) {
                 MyApplicationTheme(
                     themePreset = rootState.themePreset,
-                    isLightMode = isLightMode
+                    isLightMode = isLightMode,
+                    isArabic = isArabic
                 ) {
                     PosMainScreen(
                         viewModel = posViewModel

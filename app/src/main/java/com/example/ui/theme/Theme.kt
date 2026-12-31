@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Color
 fun MyApplicationTheme(
     themePreset: AppThemePreset = AppThemePreset.GRAPHITE,
     isLightMode: Boolean = false,
+    isArabic: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val colorScheme = remember(themePreset, isLightMode) {
@@ -48,28 +49,28 @@ fun MyApplicationTheme(
         } else {
             darkColorScheme(
                 primary = themePreset.primary,
-                onPrimary = Color(0xFF121216),
+                onPrimary = themePreset.onPrimary,
                 primaryContainer = themePreset.primaryContainer,
                 onPrimaryContainer = themePreset.onPrimaryContainer,
                 secondary = themePreset.secondary,
-                onSecondary = Color(0xFF121216),
-                secondaryContainer = CalmDarkSurfaceVariant,
+                onSecondary = themePreset.onPrimary,
+                secondaryContainer = themePreset.darkSurfaceVariant,
                 onSecondaryContainer = TextPrimaryDark,
                 tertiary = themePreset.secondary,
-                onTertiary = Color(0xFF121216),
-                background = CalmDarkBackground,
+                onTertiary = themePreset.onPrimary,
+                background = themePreset.darkBackground,
                 onBackground = TextPrimaryDark,
-                surface = CalmDarkSurface,
+                surface = themePreset.darkSurface,
                 onSurface = TextPrimaryDark,
-                surfaceVariant = CalmDarkSurfaceElevated,
+                surfaceVariant = themePreset.darkSurfaceElevated,
                 onSurfaceVariant = TextSecondaryDark,
-                surfaceContainerLowest = Color(0xFF0D0D10),
-                surfaceContainerLow = CalmDarkSurfaceElevated,
-                surfaceContainer = CalmDarkSurface,
-                surfaceContainerHigh = CalmDarkSurfaceVariant,
-                surfaceContainerHighest = Color(0xFF343440),
-                outline = CalmBorderSubtle,
-                outlineVariant = Color(0xFF2E2E3A),
+                surfaceContainerLowest = themePreset.darkSurfaceContainerLowest,
+                surfaceContainerLow = themePreset.darkSurfaceElevated,
+                surfaceContainer = themePreset.darkSurface,
+                surfaceContainerHigh = themePreset.darkSurfaceVariant,
+                surfaceContainerHighest = themePreset.darkSurfaceContainerHighest,
+                outline = themePreset.darkOutline,
+                outlineVariant = themePreset.darkOutlineVariant,
                 error = SoftError,
                 onError = Color(0xFF1A1010)
             )
@@ -78,7 +79,7 @@ fun MyApplicationTheme(
 
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = Typography,
+        typography = if (isArabic) ArabicTypography else Typography,
         content = content
     )
 }

@@ -57,11 +57,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.i18n.LocalIsArabic
+import com.example.ui.i18n.RtlContentBlock
 import com.example.util.HighContrastBarcodeCard
 import com.example.util.normalizeToWesternDigits
 import kotlinx.coroutines.delay
@@ -76,6 +80,8 @@ fun ExperimentalFeaturesModal(
 ) {
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val strings = LocalAppStrings.current
+    val isArabic = LocalIsArabic.current
 
     val dismissCleanly: () -> Unit = {
         focusManager.clearFocus(force = true)
@@ -122,10 +128,14 @@ fun ExperimentalFeaturesModal(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Extra Settings",
+                        text = strings.extraSettings,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = if (isArabic) TextAlign.End else TextAlign.Start,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = if (isArabic) 8.dp else 0.dp)
                     )
                     IconButton(
                         onClick = dismissCleanly,
@@ -135,7 +145,7 @@ fun ExperimentalFeaturesModal(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
+                            contentDescription = strings.close,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -163,48 +173,50 @@ fun ExperimentalFeaturesModal(
                                 shape = settingCardShape
                             )
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(settingCardHeight)
-                                .clickable { onSetHiddenBarcodeEnabled(!hiddenBarcodeEnabled) }
-                                .padding(horizontal = 10.dp)
-                                .testTag("experimental_hidden_barcode_row"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
+                        RtlContentBlock(isArabic = isArabic) {
                             Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(settingCardHeight)
+                                    .clickable { onSetHiddenBarcodeEnabled(!hiddenBarcodeEnabled) }
+                                    .padding(horizontal = 10.dp)
+                                    .testTag("experimental_hidden_barcode_row"),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.weight(1f)
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.QrCode,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = "Hidden Barcode",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Box(
-                                modifier = Modifier.height(28.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Switch(
-                                    checked = hiddenBarcodeEnabled,
-                                    onCheckedChange = onSetHiddenBarcodeEnabled,
-                                    colors = highContrastSwitchColors(),
-                                    modifier = Modifier
-                                        .scale(0.80f)
-                                        .testTag("experimental_hidden_barcode_toggle")
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.QrCode,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = strings.hiddenBarcode,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier.height(28.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Switch(
+                                        checked = hiddenBarcodeEnabled,
+                                        onCheckedChange = onSetHiddenBarcodeEnabled,
+                                        colors = highContrastSwitchColors(),
+                                        modifier = Modifier
+                                            .scale(0.80f)
+                                            .testTag("experimental_hidden_barcode_toggle")
+                                    )
+                                }
                             }
                         }
 
@@ -216,27 +228,29 @@ fun ExperimentalFeaturesModal(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-                                OutlinedTextField(
-                                    value = hiddenBarcodeNumber,
-                                    onValueChange = { onSetHiddenBarcodeNumber(normalizeToWesternDigits(it)) },
-                                    label = { Text("Hidden Barcode Number") },
-                                    placeholder = { Text("Enter barcode number…") },
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(
-                                        keyboardType = KeyboardType.Number,
-                                        imeAction = ImeAction.Done
-                                    ),
-                                    keyboardActions = KeyboardActions(
-                                        onDone = { focusManager.clearFocus() }
-                                    ),
-                                    textStyle = LocalTextStyle.current.copy(
-                                        textDirection = TextDirection.Ltr
-                                    ),
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("experimental_hidden_barcode_input")
-                                )
+                                RtlContentBlock(isArabic = isArabic) {
+                                    OutlinedTextField(
+                                        value = hiddenBarcodeNumber,
+                                        onValueChange = { onSetHiddenBarcodeNumber(normalizeToWesternDigits(it)) },
+                                        label = { Text(strings.hiddenBarcodeNumber) },
+                                        placeholder = { Text(strings.enterBarcodeNumberPlaceholder) },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(
+                                            keyboardType = KeyboardType.Number,
+                                            imeAction = ImeAction.Done
+                                        ),
+                                        keyboardActions = KeyboardActions(
+                                            onDone = { focusManager.clearFocus() }
+                                        ),
+                                        textStyle = LocalTextStyle.current.copy(
+                                            textDirection = TextDirection.Ltr
+                                        ),
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("experimental_hidden_barcode_input")
+                                    )
+                                }
                             }
                         }
                     }
@@ -255,6 +269,7 @@ fun HiddenBarcodeModal(
     DismissOnScreenOffOrStopEffect(onDismiss = onDismiss)
 
     val context = LocalContext.current
+    val strings = LocalAppStrings.current
     var copiedFeedback by remember { mutableStateOf(false) }
 
     LaunchedEffect(barcodeNumber) {
@@ -310,7 +325,7 @@ fun HiddenBarcodeModal(
                             modifier = Modifier.size(22.dp)
                         )
                         Text(
-                            text = "Hidden Barcode",
+                            text = strings.hiddenBarcode,
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -322,7 +337,7 @@ fun HiddenBarcodeModal(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
+                            contentDescription = strings.close,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -360,7 +375,7 @@ fun HiddenBarcodeModal(
                                 modifier = Modifier.size(15.dp)
                             )
                             Text(
-                                text = "Barcode copied",
+                                text = strings.barcodeCopied,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 fontWeight = FontWeight.SemiBold

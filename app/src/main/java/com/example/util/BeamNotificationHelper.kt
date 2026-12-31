@@ -15,6 +15,9 @@ import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
 import com.example.mesh.SharedBarcodePayload
+import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.arabicPlural
+import com.example.ui.i18n.isolateLtr
 import java.util.concurrent.atomic.AtomicBoolean
 
 object BeamNotificationHelper {
@@ -26,6 +29,13 @@ object BeamNotificationHelper {
 
     private val isAppResumed = AtomicBoolean(true)
     private val hasPostedNotification = AtomicBoolean(false)
+
+    private fun isArabicEnabled(context: Context): Boolean = try {
+        val prefs = context.getSharedPreferences("pos_prefs", Context.MODE_PRIVATE)
+        AppLanguage.fromCode(prefs.getString("app_language_v1", AppLanguage.ENGLISH.code)) == AppLanguage.ARABIC
+    } catch (_: Throwable) {
+        false
+    }
 
     fun setAppForegroundState(inForeground: Boolean, context: Context? = null) {
         isAppResumed.set(inForeground)
@@ -78,21 +88,51 @@ object BeamNotificationHelper {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
             ensureChannelCreated(context, manager)
 
-            val sender = payload.senderDeviceName.ifBlank { "Peer Register" }
+            val isArabic = isArabicEnabled(context)
+            val sender = payload.senderDeviceName.ifBlank { if (isArabic) "جهاز كاشير" else "Peer Register" }
             val hasBarcode = payload.barcode.isNotBlank()
             val hasText = payload.name.isNotBlank()
 
-            val title = when {
-                queuedCount > 1 -> "$queuedCount Beams Waiting (Latest from $sender)"
-                hasBarcode && hasText -> "Barcode & Note from $sender"
-                hasBarcode -> "Barcode Beamed from $sender"
-                else -> "Message from $sender"
+            val title = if (isArabic) {
+                when {
+                    queuedCount > 1 -> {
+                        val n = isolateLtr(queuedCount.toString())
+                        val beamsText = arabicPlural(
+                            count = queuedCount,
+                            zero = "0 رسائل بيم",
+                            one = "رسالة بيم واحدة",
+                            two = "رسالتا بيم",
+                            few = "$n رسائل بيم",
+                            many = "$n رسالة بيم",
+                            other = "$n رسالة بيم"
+                        )
+                        "$beamsText بانتظارك (الأحدث من $sender)"
+                    }
+                    hasBarcode && hasText -> "باركود وملاحظة من $sender"
+                    hasBarcode -> "باركود مستلم بـ بيم من $sender"
+                    else -> "رسالة من $sender"
+                }
+            } else {
+                when {
+                    queuedCount > 1 -> "$queuedCount Beams Waiting (Latest from $sender)"
+                    hasBarcode && hasText -> "Barcode & Note from $sender"
+                    hasBarcode -> "Barcode Beamed from $sender"
+                    else -> "Message from $sender"
+                }
             }
 
-            val bodyText = when {
-                hasText && hasBarcode -> "${payload.name} • [${payload.barcode}] — Tap to open & scan"
-                hasBarcode -> "Barcode: ${payload.barcode} — Tap to view & scan"
-                else -> "${payload.name} — Tap to view"
+            val bodyText = if (isArabic) {
+                when {
+                    hasText && hasBarcode -> "${payload.name} • [${isolateLtr(payload.barcode)}] — اضغط للفتح والمسح"
+                    hasBarcode -> "الباركود: ${isolateLtr(payload.barcode)} — اضغط للعرض والمسح"
+                    else -> "${payload.name} — اضغط للعرض"
+                }
+            } else {
+                when {
+                    hasText && hasBarcode -> "${payload.name} • [${payload.barcode}] — Tap to open & scan"
+                    hasBarcode -> "Barcode: ${payload.barcode} — Tap to view & scan"
+                    else -> "${payload.name} — Tap to view"
+                }
             }
 
             val launchIntent = Intent(context, MainActivity::class.java).apply {
@@ -148,7 +188,8 @@ object BeamNotificationHelper {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
             ensureChannelCreated(context, manager)
 
-            val safeName = registerName.trim().ifBlank { "Register" }
+            val isArabic = isArabicEnabled(context)
+            val safeName = registerName.trim().ifBlank { if (isArabic) "جهاز كاشير" else "Register" }
             val launchIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
@@ -165,8 +206,8 @@ object BeamNotificationHelper {
             )
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_mesh_beam)
-                .setContentTitle("New Register Joined Store")
-                .setContentText("$safeName joined your store network.")
+                .setContentTitle(if (isArabic) "انضم جهاز كاشير جديد للمتجر" else "New Register Joined Store")
+                .setContentText(if (isArabic) "$safeName انضم إلى شبكة متجرك." else "$safeName joined your store network.")
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setCategory(NotificationCompat.CATEGORY_STATUS)
                 .setAutoCancel(true)
