@@ -111,8 +111,10 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.util.BarcodeDecoderUtil
 import com.example.util.ScanSoundPlayer
 import com.example.util.normalizeToWesternDigits
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -208,7 +210,9 @@ fun AdminItemMaintenanceSection(
         activeGalleryTarget = null
         if (uri != null && target != null) {
             scope.launch {
-                val bmp = loadBitmapFromUri(context, uri)
+                val bmp = withContext(Dispatchers.IO) {
+                    loadBitmapFromUri(context, uri)
+                }
                 if (bmp != null) {
                     val decoded = BarcodeDecoderUtil.decodeFromBitmap(bmp)
                     if (!decoded.isNullOrBlank()) {

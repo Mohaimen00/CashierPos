@@ -217,6 +217,51 @@ object BarcodeDecoderUtil {
         }
     }
 
+    /**
+     * Detects bounding boxes of all barcodes in [bitmap] (mapped back to [bitmap]'s coordinate space).
+     * Upscales small thumbnails (min side < 400px) by 2x so thermal sticker barcodes inside 220x220
+     * catalog photos are reliably found. Returns an empty list on error or when ML Kit is unavailable.
+     */
+    fun detectBarcodeBoundingBoxes(bitmap: Bitmap): List<android.graphics.Rect> {
+        val scanner = mlKitScanner ?: return emptyList()
+        val w = bitmap.width
+        val h = bitmap.height
+        if (w <= 0 || h <= 0) return emptyList()
+
+        val scale = if (kotlin.math.min(w, h) < 400) 2 else 1
+        var scaled: Bitmap? = null
+        return try {
+            val target = if (scale > 1) {
+                Bitmap.createScaledBitmap(bitmap, w * scale, h * scale, true).also { scaled = it }
+            } else {
+                bitmap
+            }
+            val inputImage = InputImage.fromBitmap(target, 0)
+            val barcodes = Tasks.await(scanner.process(inputImage), 400L, TimeUnit.MILLISECONDS)
+            if (barcodes.isNullOrEmpty()) return emptyList()
+
+            val boxes = ArrayList<android.graphics.Rect>(barcodes.size)
+            for (barcode in barcodes) {
+                val box = barcode.boundingBox ?: continue
+                val left = (box.left / scale).coerceIn(0, w - 1)
+                val top = (box.top / scale).coerceIn(0, h - 1)
+                val right = ((box.right + scale - 1) / scale).coerceIn(left + 1, w)
+                val bottom = ((box.bottom + scale - 1) / scale).coerceIn(top + 1, h)
+                if (right > left && bottom > top) {
+                    boxes.add(android.graphics.Rect(left, top, right, bottom))
+                }
+            }
+            boxes
+        } catch (_: Throwable) {
+            emptyList()
+        } finally {
+            val tmp = scaled
+            if (tmp != null && tmp !== bitmap && !tmp.isRecycled) {
+                tmp.recycle()
+            }
+        }
+    }
+
     fun decodeWithZxingBitmapResult(bitmap: Bitmap): DecodedBarcodeResult? {
         return try {
             val width = bitmap.width

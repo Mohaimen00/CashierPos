@@ -12,8 +12,8 @@ android {
     applicationId = "io.github.mohaimen00.cashierpos"
     minSdk = 24
     targetSdk = 36
-    versionCode = 16
-    versionName = "3.0.1"
+    versionCode = 17
+    versionName = "3.1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -72,6 +72,9 @@ android {
   buildFeatures {
     compose = true
     buildConfig = true
+  }
+  androidResources {
+    noCompress += "tflite"
   }
   val robolectricShortMavenRepo = providers.provider {
     val osName = System.getProperty("os.name", "")
@@ -137,6 +140,7 @@ dependencies {
   implementation(libs.androidx.camera.view)
   implementation(libs.zxing.core)
   implementation(libs.mlkit.barcode.scanning)
+  implementation(libs.litert)
   implementation(libs.play.services.nearby)
   implementation(libs.androidx.compose.material.icons.core)
   implementation(libs.androidx.compose.material.icons.extended)

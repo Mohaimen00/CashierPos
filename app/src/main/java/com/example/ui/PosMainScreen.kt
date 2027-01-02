@@ -79,11 +79,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
@@ -128,7 +133,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -201,6 +208,7 @@ import com.example.ui.components.ConfirmDeleteDuplicatesDialog
 import com.example.ui.components.ConfirmDeleteSelectedDialog
 import com.example.ui.components.ConnectedPeersModal
 import com.example.ui.components.CreateEditItemModal
+import com.example.ui.components.CropAndRotateImageDialog
 import com.example.ui.components.HiddenBarcodeModal
 import com.example.ui.components.IncomingBarcodeReviewDialog
 import com.example.ui.components.IncomingUnifiedSyncDialog
@@ -218,12 +226,14 @@ import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.i18n.LocalIsArabic
 import com.example.ui.i18n.RtlContentBlock
 import com.example.ui.i18n.formatItemsCount
+import com.example.ui.i18n.formatVisualResultsBanner
 import com.example.ui.i18n.formatProgressOf
 import com.example.ui.i18n.isolateLtr
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.util.NearbyPermissionsHelper
 import com.example.util.ScanSoundPlayer
 import com.example.util.normalizeToWesternDigits
+import com.example.util.resolveContentIsRtl
 import android.app.Activity
 import android.content.Intent
 import android.widget.Toast
@@ -243,6 +253,7 @@ fun PosMainScreen(
     val isAnalyticsOpen by viewModel.isAnalyticsOpen.collectAsStateWithLifecycle()
     val autoCheckUpdates by viewModel.autoCheckUpdates.collectAsStateWithLifecycle()
     val appUpdateState by viewModel.appUpdateState.collectAsStateWithLifecycle()
+    val visualIndexingProgress by viewModel.visualIndexingProgress.collectAsStateWithLifecycle()
     val appLanguage by viewModel.appLanguage.collectAsStateWithLifecycle()
     val easterEggTrigger by viewModel.easterEggEvent.collectAsStateWithLifecycle()
     val unlockedSecretThemes by viewModel.unlockedSecretThemes.collectAsStateWithLifecycle()
@@ -295,6 +306,18 @@ fun PosMainScreen(
     val context = LocalContext.current
     var overflowExpanded by remember { mutableStateOf(false) }
     var isSearchExpanded by remember { mutableStateOf(false) }
+    var showRecropVisualQueryDialog by remember { mutableStateOf(false) }
+    val recropSource = uiState.visualSearchState.querySourceBitmap ?: uiState.visualSearchState.queryBitmap
+    if (showRecropVisualQueryDialog && recropSource != null) {
+        CropAndRotateImageDialog(
+            initialBitmap = recropSource,
+            onDismiss = { showRecropVisualQueryDialog = false },
+            onApply = { croppedBmp ->
+                showRecropVisualQueryDialog = false
+                viewModel.runVisualSimilaritySearch(croppedBmp)
+            }
+        )
+    }
     var pendingOpenMeshModal by remember { mutableStateOf(false) }
     var activeBadgeTooltip by remember { mutableStateOf<MaintenanceSyncBadgeState?>(null) }
 
@@ -427,6 +450,10 @@ fun PosMainScreen(
             viewModel.clearSearchAndVisualFilter()
             isSearchExpanded = false
         }
+    } else if (uiState.visualSearchState.isActive) {
+        BackHandler {
+            viewModel.clearSearchAndVisualFilter()
+        }
     }
 
     // Auto-clear duplicate deletion feedback banner after 2.5 seconds
@@ -496,6 +523,11 @@ fun PosMainScreen(
                     categories = uiState.categories,
                     selectedCategory = uiState.selectedCategory,
                     visualSearchState = uiState.visualSearchState,
+                    visualSearchResultsCount = uiState.results.size,
+                    visualUsedAllCategoriesFallback = uiState.visualSearchState.isActive &&
+                        uiState.selectedCategory.isNotBlank() &&
+                        uiState.results.isNotEmpty() &&
+                        uiState.results.none { it.item.category.equals(uiState.selectedCategory, ignoreCase = true) },
                     vibrationEnabled = uiState.vibrationEnabled,
                     onExpandSearch = { isSearchExpanded = true },
                     onCollapseSearch = {
@@ -513,6 +545,7 @@ fun PosMainScreen(
                     onSelectCategory = viewModel::selectCategory,
                     onOpenCategoryManager = { cat -> viewModel.openCategoryManager(cat) },
                     onOpenVisualSearch = viewModel::openVisualImageSearchModal,
+                    onTapRecropVisualQuery = { showRecropVisualQueryDialog = true },
                     onUnlockHiddenBarcode = viewModel::openHiddenBarcodeModal,
                     onReopenActiveSync = viewModel::openUnifiedSyncModal,
                     onTapUpdateIndicator = { viewModel.onUpdateIndicatorTapped(context) },
@@ -599,11 +632,15 @@ fun PosMainScreen(
                         isSearching = searchQuery.isNotBlank() ||
                             uiState.visualSearchState.isActive ||
                             uiState.selectedCategory.isNotBlank(),
+                        isVisualSearch = uiState.visualSearchState.isActive,
+                        canShowMoreVisualMatches = uiState.visualSearchState.isActive && !uiState.visualSearchState.showAllVisualMatches,
                         onResetFilter = {
                             viewModel.clearSearchAndVisualFilter()
                             viewModel.selectCategory("")
                             isSearchExpanded = false
                         },
+                        onRetakeVisualSearch = viewModel::openVisualImageSearchModal,
+                        onShowMoreVisualMatches = viewModel::expandVisualSearchResults,
                         onCreateNew = { viewModel.openCreateModal(searchQuery) }
                     )
                 } else {
@@ -878,6 +915,47 @@ fun PosMainScreen(
                                         viewModel.openBeamItemModal(searchResult.item)
                                     }
                                 )
+                            }
+                        }
+
+                        if (uiState.visualSearchState.isActive && !uiState.visualSearchState.showAllVisualMatches) {
+                            item(
+                                key = "visual_show_more_footer",
+                                contentType = "visual_show_more_footer"
+                            ) {
+                                RtlContentBlock(isArabic = isArabic) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            ScanSoundPlayer.playSoftClick()
+                                            viewModel.expandVisualSearchResults()
+                                        },
+                                        shape = RoundedCornerShape(14.dp),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            contentColor = MaterialTheme.colorScheme.primary
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 4.dp, bottom = 8.dp)
+                                            .testTag("visual_show_more_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.ExpandMore,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = strings.showMoreMatches,
+                                            style = MaterialTheme.typography.labelLarge.copy(
+                                                textDirection = if (isArabic) TextDirection.Rtl else TextDirection.Ltr
+                                            ),
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
                             }
                         }
 
@@ -1184,6 +1262,8 @@ fun PosMainScreen(
             ActiveModal.VISUAL_IMAGE_SEARCH -> {
                 VisualImageSearchModal(
                     catalogItems = uiState.allItems,
+                    isProcessing = uiState.visualSearchState.isProcessing,
+                    indexingProgress = visualIndexingProgress,
                     onDismiss = viewModel::closeModal,
                     onBitmapCapturedForSearch = viewModel::runVisualSimilaritySearch
                 )
@@ -1972,6 +2052,8 @@ private fun PosTopBarWithCategoriesAndSearch(
     categories: List<CategoryEntity>,
     selectedCategory: String,
     visualSearchState: VisualSearchState,
+    visualSearchResultsCount: Int = 0,
+    visualUsedAllCategoriesFallback: Boolean = false,
     vibrationEnabled: Boolean = true,
     onExpandSearch: () -> Unit,
     onCollapseSearch: () -> Unit,
@@ -1983,6 +2065,7 @@ private fun PosTopBarWithCategoriesAndSearch(
     onSelectCategory: (String) -> Unit,
     onOpenCategoryManager: (CategoryEntity?) -> Unit,
     onOpenVisualSearch: () -> Unit,
+    onTapRecropVisualQuery: () -> Unit = {},
     onUnlockHiddenBarcode: () -> Unit = {},
     onReopenActiveSync: () -> Unit = {},
     onTapUpdateIndicator: () -> Unit = {},
@@ -2124,60 +2207,99 @@ private fun PosTopBarWithCategoriesAndSearch(
                                     }
 
                                     val searchIsArabic = LocalIsArabic.current
-                                    Box(modifier = Modifier.weight(1f)) {
-                                        RtlContentBlock(isArabic = searchIsArabic) {
-                                            BasicTextField(
-                                                value = searchQuery,
-                                                onValueChange = { onQueryChange(normalizeToWesternDigits(it)) },
-                                                singleLine = true,
-                                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                                textStyle = LocalTextStyle.current.copy(
-                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                    textDirection = if (searchIsArabic) {
-                                                        TextDirection.ContentOrRtl
-                                                    } else {
-                                                        TextDirection.ContentOrLtr
-                                                    }
-                                                ),
-                                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                                keyboardActions = KeyboardActions(
-                                                    onSearch = {
-                                                        onSubmitSearch()
-                                                        focusManager.clearFocus(force = true)
-                                                        keyboardController?.hide()
-                                                    }
-                                                ),
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 4.dp)
-                                                    .focusRequester(searchFocusRequester)
-                                                    .testTag("fuzzy_search_input"),
-                                                decorationBox = { innerTextField ->
-                                                    Box(
-                                                        modifier = Modifier.fillMaxWidth(),
-                                                        contentAlignment = Alignment.CenterStart
-                                                    ) {
-                                                        if (searchQuery.isEmpty()) {
-                                                            Text(
-                                                                text = LocalAppStrings.current.searchShortHint,
-                                                                style = LocalTextStyle.current.copy(
-                                                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                                                                    textDirection = if (searchIsArabic) {
-                                                                        TextDirection.Rtl
-                                                                    } else {
-                                                                        TextDirection.Ltr
-                                                                    }
-                                                                ),
-                                                                maxLines = 1,
-                                                                overflow = TextOverflow.Ellipsis,
-                                                                modifier = Modifier.fillMaxWidth()
-                                                            )
-                                                        }
-                                                        innerTextField()
-                                                    }
-                                                }
-                                            )
+                                    val textFieldState = rememberTextFieldState(initialText = searchQuery)
+                                    val latestSearchQuery by rememberUpdatedState(searchQuery)
+                                    val latestOnQueryChange by rememberUpdatedState(onQueryChange)
+
+                                    LaunchedEffect(searchQuery) {
+                                        if (textFieldState.text.toString() != searchQuery) {
+                                            textFieldState.setTextAndPlaceCursorAtEnd(searchQuery)
                                         }
+                                    }
+
+                                    LaunchedEffect(textFieldState) {
+                                        snapshotFlow { textFieldState.text.toString() }.collect { current ->
+                                            if (current != latestSearchQuery) {
+                                                latestOnQueryChange(current)
+                                            }
+                                        }
+                                    }
+
+                                    val liveText = textFieldState.text.toString()
+                                    val effectiveIsRtl = remember(liveText, searchIsArabic) {
+                                        resolveContentIsRtl(liveText, defaultIsRtl = searchIsArabic)
+                                    }
+                                    val digitNormalizer = remember {
+                                        InputTransformation {
+                                            val raw = asCharSequence().toString()
+                                            val norm = normalizeToWesternDigits(raw)
+                                            if (norm != raw) {
+                                                replace(0, length, norm)
+                                            }
+                                        }
+                                    }
+
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        BasicTextField(
+                                            state = textFieldState,
+                                            lineLimits = TextFieldLineLimits.SingleLine,
+                                            inputTransformation = digitNormalizer,
+                                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                            textStyle = LocalTextStyle.current.copy(
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                textDirection = if (effectiveIsRtl) {
+                                                    TextDirection.Rtl
+                                                } else {
+                                                    TextDirection.Ltr
+                                                },
+                                                textAlign = if (effectiveIsRtl) {
+                                                    TextAlign.Right
+                                                } else {
+                                                    TextAlign.Left
+                                                }
+                                            ),
+                                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                            onKeyboardAction = {
+                                                onSubmitSearch()
+                                                focusManager.clearFocus(force = true)
+                                                keyboardController?.hide()
+                                            },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 4.dp)
+                                                .focusRequester(searchFocusRequester)
+                                                .testTag("fuzzy_search_input"),
+                                            decorator = { innerTextField ->
+                                                Box(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    contentAlignment = Alignment.CenterStart,
+                                                    propagateMinConstraints = true
+                                                ) {
+                                                    if (liveText.isEmpty()) {
+                                                        Text(
+                                                            text = LocalAppStrings.current.searchShortHint,
+                                                            style = LocalTextStyle.current.copy(
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                                                textDirection = if (searchIsArabic) {
+                                                                    TextDirection.Rtl
+                                                                } else {
+                                                                    TextDirection.Ltr
+                                                                },
+                                                                textAlign = if (searchIsArabic) {
+                                                                    TextAlign.Right
+                                                                } else {
+                                                                    TextAlign.Left
+                                                                }
+                                                            ),
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                            modifier = Modifier.fillMaxWidth()
+                                                        )
+                                                    }
+                                                    innerTextField()
+                                                }
+                                            }
+                                        )
                                     }
 
                                     IconButton(
@@ -2405,6 +2527,8 @@ private fun PosTopBarWithCategoriesAndSearch(
             }
 
             AnimatedVisibility(visible = visualSearchState.isActive) {
+                val bannerStrings = LocalAppStrings.current
+                val bannerIsArabic = LocalIsArabic.current
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2416,6 +2540,7 @@ private fun PosTopBarWithCategoriesAndSearch(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -2423,30 +2548,63 @@ private fun PosTopBarWithCategoriesAndSearch(
                         if (queryBmp != null) {
                             Image(
                                 bitmap = queryBmp.asImageBitmap(),
-                                contentDescription = "Query image",
+                                contentDescription = bannerStrings.tapToRecropHint,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
-                                    .size(32.dp)
+                                    .size(34.dp)
                                     .clip(RoundedCornerShape(6.dp))
+                                    .clickable { onTapRecropVisualQuery() }
+                                    .testTag("visual_query_thumbnail_recrop")
                             )
                         }
-                        Text(
-                            text = LocalAppStrings.current.imageSearch,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = formatVisualResultsBanner(
+                                    isArabic = bannerIsArabic,
+                                    count = visualSearchResultsCount
+                                ),
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    textDirection = if (bannerIsArabic) TextDirection.Rtl else TextDirection.Ltr
+                                ),
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (visualUsedAllCategoriesFallback) {
+                                    bannerStrings.visualAllCategoriesHint
+                                } else {
+                                    bannerStrings.tapToRecropHint
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                                maxLines = 1
+                            )
+                        }
                     }
 
-                    IconButton(
-                        onClick = onClearQuery,
-                        modifier = Modifier.testTag("clear_visual_search_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Clear,
-                            contentDescription = "Clear image filter",
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = onOpenVisualSearch,
+                            modifier = Modifier.testTag("retake_visual_search_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CameraAlt,
+                                contentDescription = bannerStrings.retakePhoto,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                        IconButton(
+                            onClick = onClearQuery,
+                            modifier = Modifier.testTag("clear_visual_search_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Clear,
+                                contentDescription = "Clear image filter",
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
                     }
                 }
             }
@@ -4080,7 +4238,11 @@ private fun PosBottomNavBar(
 @Composable
 private fun EmptyCatalogState(
     isSearching: Boolean,
+    isVisualSearch: Boolean = false,
+    canShowMoreVisualMatches: Boolean = false,
     onResetFilter: () -> Unit,
+    onRetakeVisualSearch: () -> Unit = {},
+    onShowMoreVisualMatches: () -> Unit = {},
     onCreateNew: () -> Unit
 ) {
     val strings = LocalAppStrings.current
@@ -4092,12 +4254,30 @@ private fun EmptyCatalogState(
         verticalArrangement = Arrangement.Center
     ) {
         Text(
-            text = strings.emptyCatalogTitle,
+            text = if (isVisualSearch) strings.noVisualMatchesTitle else strings.emptyCatalogTitle,
             style = MaterialTheme.typography.titleLarge,
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (isVisualSearch) {
+                Button(
+                    onClick = onRetakeVisualSearch,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
+                    modifier = Modifier.testTag("empty_visual_retake_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CameraAlt,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(strings.retakePhoto)
+                }
+            }
             if (isSearching) {
                 Button(
                     onClick = onResetFilter,
@@ -4109,14 +4289,25 @@ private fun EmptyCatalogState(
                     Text(strings.showAll)
                 }
             }
-            Button(
-                onClick = onCreateNew,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                )
+            if (!isVisualSearch) {
+                Button(
+                    onClick = onCreateNew,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
+                ) {
+                    Text(strings.createItem)
+                }
+            }
+        }
+        if (canShowMoreVisualMatches) {
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = onShowMoreVisualMatches,
+                modifier = Modifier.testTag("empty_visual_show_more_button")
             ) {
-                Text(strings.createItem)
+                Text(strings.showMoreMatches)
             }
         }
     }

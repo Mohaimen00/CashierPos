@@ -122,6 +122,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material.icons.filled.Spellcheck
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.automirrored.filled.StickyNote2
@@ -222,6 +223,7 @@ import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.i18n.LocalIsArabic
 import com.example.ui.i18n.RtlContentBlock
 import com.example.ui.i18n.formatDuplicateBarcodesCountBody
+import com.example.ui.i18n.formatVisualIndexingProgress
 import com.example.ui.i18n.isolateLtr
 import com.example.ui.theme.AppThemePreset
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -231,8 +233,10 @@ import com.example.util.KeywordGroup
 import com.example.util.ScanSoundPlayer
 import com.example.util.VisualFeatureExtractor
 import com.example.util.normalizeToWesternDigits
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -367,7 +371,9 @@ fun BarcodeScannerModal(
         if (uri != null) {
             scope.launch {
                 imageScanError = null
-                val bmp = loadBitmapFromUri(context, uri)
+                val bmp = withContext(Dispatchers.IO) {
+                    loadBitmapFromUri(context, uri)
+                }
                 if (bmp != null) {
                     val code = BarcodeDecoderUtil.decodeFromBitmap(bmp)
                     if (!code.isNullOrBlank()) {
@@ -836,13 +842,15 @@ fun BarcodeScannerModal(
 @Composable
 fun VisualImageSearchModal(
     catalogItems: List<BarcodeItem>,
+    isProcessing: Boolean = false,
+    indexingProgress: Pair<Int, Int>? = null,
     onDismiss: () -> Unit,
     onBitmapCapturedForSearch: (Bitmap) -> Unit
 ) {
-    BackHandler(onBack = onDismiss)
     DismissOnScreenOffOrStopEffect(onDismiss = onDismiss)
 
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var hasCameraPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
@@ -863,28 +871,97 @@ fun VisualImageSearchModal(
     }
 
     var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
+    var torchEnabled by remember { mutableStateOf(false) }
+    var isScannerPaused by remember { mutableStateOf(false) }
+    var captureError by remember { mutableStateOf<String?>(null) }
+    var pendingGalleryBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var isDecodingGallery by remember { mutableStateOf(false) }
     val primaryColor = MaterialTheme.colorScheme.primary
     val strings = LocalAppStrings.current
+    val isArabic = LocalIsArabic.current
+    val hasCatalogPhotos = remember(catalogItems) { catalogItems.any { it.imagePath.isNotBlank() } }
+
+    // 60-second camera inactivity auto-pause watchdog (Battery Saver)
+    LaunchedEffect(isScannerPaused, isProcessing, pendingGalleryBitmap) {
+        if (!isScannerPaused && !isProcessing && pendingGalleryBitmap == null) {
+            delay(60_000L)
+            isScannerPaused = true
+            torchEnabled = false
+        }
+    }
+
+    // 30-second torch auto-off watchdog to prevent LED battery drain
+    LaunchedEffect(torchEnabled) {
+        if (torchEnabled) {
+            delay(30_000L)
+            torchEnabled = false
+        }
+    }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            val bmp = loadBitmapFromUri(context, uri)
-            if (bmp != null) {
-                onBitmapCapturedForSearch(bmp)
+            captureError = null
+            isDecodingGallery = true
+            scope.launch {
+                val bmp = withContext(Dispatchers.IO) {
+                    loadBitmapFromUri(context, uri)
+                }
+                isDecodingGallery = false
+                if (bmp != null) {
+                    pendingGalleryBitmap = bmp
+                } else {
+                    ScanSoundPlayer.playActionError()
+                    captureError = strings.couldNotLoadImage
+                }
             }
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    val galleryBitmapToCrop = pendingGalleryBitmap
+    if (galleryBitmapToCrop != null) {
+        CropAndRotateImageDialog(
+            initialBitmap = galleryBitmapToCrop,
+            onDismiss = { pendingGalleryBitmap = null },
+            onApply = { croppedBmp ->
+                pendingGalleryBitmap = null
+                torchEnabled = false
+                onBitmapCapturedForSearch(croppedBmp)
+            }
+        )
+    }
+
+    val busy = isProcessing || isDecodingGallery
+
+    InWindowModalOverlay(
+        onDismiss = {
+            if (!busy) {
+                torchEnabled = false
+                onDismiss()
+            }
+        },
+        horizontalPadding = 16.dp,
+        verticalPadding = 12.dp,
+        contentAlignment = Alignment.Center
     ) {
+        val screenHeightDp = LocalConfiguration.current.screenHeightDp.dp
+        val viewportSize = remember(screenHeightDp) {
+            (screenHeightDp * 0.36f).coerceIn(220.dp, 310.dp)
+        }
+        val maxCardHeight = (maxHeight - 4.dp).coerceAtLeast(220.dp)
+
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 20.dp),
+                .widthIn(max = 520.dp)
+                .heightIn(max = maxCardHeight)
+                .wrapContentHeight()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                ),
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -895,7 +972,7 @@ fun VisualImageSearchModal(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(20.dp)
+                    .padding(horizontal = 18.dp, vertical = 14.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -905,70 +982,190 @@ fun VisualImageSearchModal(
                     Text(
                         text = strings.imageSearch,
                         style = MaterialTheme.typography.titleLarge,
-                        textAlign = if (LocalIsArabic.current) TextAlign.End else TextAlign.Start,
+                        textAlign = if (isArabic) TextAlign.End else TextAlign.Start,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .weight(1f)
-                            .padding(end = if (LocalIsArabic.current) 8.dp else 0.dp)
+                            .padding(end = if (isArabic) 8.dp else 0.dp)
                     )
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.testTag("close_visual_search_button")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = strings.close
-                        )
+                        if (hasCameraPermission && !isScannerPaused && !busy) {
+                            IconButton(
+                                onClick = { torchEnabled = !torchEnabled },
+                                modifier = Modifier.testTag("visual_search_torch_toggle_button")
+                            ) {
+                                Icon(
+                                    imageVector = if (torchEnabled) Icons.Default.FlashOn else Icons.Default.FlashOff,
+                                    contentDescription = if (torchEnabled) strings.turnOffFlashlightDesc else strings.turnOnFlashlightDesc,
+                                    tint = if (torchEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = {
+                                torchEnabled = false
+                                onDismiss()
+                            },
+                            enabled = !busy,
+                            modifier = Modifier.testTag("close_visual_search_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = strings.close
+                            )
+                        }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                if (!hasCatalogPhotos) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = strings.noCatalogPhotosHint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else if (indexingProgress != null && indexingProgress.second > 0 && indexingProgress.first < indexingProgress.second) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = formatVisualIndexingProgress(isArabic, indexingProgress.first, indexingProgress.second),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
 
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = Color(0xFF0B0B0E),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(230.dp)
+                        .align(Alignment.CenterHorizontally)
+                        .size(viewportSize)
                 ) {
                     Box(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
-                    if (hasCameraPermission) {
-                        LivePreviewOnlyCameraView(
-                            onPreviewReady = { previewViewRef = it }
-                        )
-                    } else {
-                        Button(
-                            onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
+                        if (!hasCameraPermission) {
+                            Button(
+                                onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                )
+                            ) {
+                                Text(strings.allowCamera)
+                            }
+                        } else if (isScannerPaused) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.EnergySavingsLeaf,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(36.dp)
+                                )
+                                Text(
+                                    text = strings.scannerPausedTitle,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = strings.scannerPausedBody,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFFB0B0C0),
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Button(
+                                    onClick = { isScannerPaused = false },
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary
+                                    ),
+                                    modifier = Modifier.testTag("resume_visual_search_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.PlayArrow,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(strings.resumeScanner)
+                                }
+                            }
+                        } else {
+                            LivePreviewOnlyCameraView(
+                                torchEnabled = torchEnabled,
+                                onPreviewReady = { previewViewRef = it }
                             )
-                        ) {
-                            Text(strings.allowCamera)
+
+                            // Exact 76% square framing guide matching the crop applied on capture
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val boxSide = minOf(size.width, size.height) * 0.76f
+                                val left = (size.width - boxSide) / 2f
+                                val top = (size.height - boxSide) / 2f
+
+                                drawRoundRect(
+                                    color = primaryColor.copy(alpha = 0.85f),
+                                    topLeft = Offset(left, top),
+                                    size = Size(boxSide, boxSide),
+                                    cornerRadius = CornerRadius(24f, 24f),
+                                    style = Stroke(width = 3.5f)
+                                )
+                            }
+                        }
+
+                        if (busy) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color(0x99000000)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    CircularProgressIndicator(
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(36.dp)
+                                    )
+                                    Text(
+                                        text = strings.analyzingImage,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color.White
+                                    )
+                                }
+                            }
                         }
                     }
-
-                    // Center target square guide for accurate item framing
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val boxSide = minOf(size.width, size.height) * 0.68f
-                        val left = (size.width - boxSide) / 2f
-                        val top = (size.height - boxSide) / 2f
-
-                        drawRoundRect(
-                            color = primaryColor.copy(alpha = 0.75f),
-                            topLeft = Offset(left, top),
-                            size = Size(boxSide, boxSide),
-                            cornerRadius = CornerRadius(24f, 24f),
-                            style = Stroke(width = 3f)
-                        )
-                    }
                 }
-            }
+
+                captureError?.let { err ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = err,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(14.dp))
 
@@ -978,21 +1175,27 @@ fun VisualImageSearchModal(
                 ) {
                     Button(
                         onClick = {
-                            val frameBmp = previewViewRef?.bitmap
+                            val frameBmp = try {
+                                previewViewRef?.bitmap
+                            } catch (_: Exception) {
+                                null
+                            }
                             if (frameBmp != null) {
-                                val sq = VisualFeatureExtractor.centerCropSquare(frameBmp, 360)
-                                val innerSize = (sq.width * 0.80f).toInt().coerceAtLeast(140)
+                                captureError = null
+                                ScanSoundPlayer.triggerSelectionHaptic()
+                                ScanSoundPlayer.playSoftClick()
+                                val sq = VisualFeatureExtractor.centerCropSquare(frameBmp, 420)
+                                val innerSize = (sq.width * 0.76f).toInt().coerceAtLeast(160)
                                 val offset = (sq.width - innerSize) / 2
                                 val focusedBmp = Bitmap.createBitmap(sq, offset, offset, innerSize, innerSize)
+                                torchEnabled = false
                                 onBitmapCapturedForSearch(focusedBmp)
                             } else {
-                                val firstWithPhoto = catalogItems.firstOrNull { it.imagePath.isNotBlank() }
-                                val firstBmp = firstWithPhoto?.let { VisualFeatureExtractor.loadBitmapFromPath(it.imagePath) }
-                                if (firstBmp != null) {
-                                    onBitmapCapturedForSearch(firstBmp)
-                                }
+                                ScanSoundPlayer.playActionError()
+                                captureError = strings.cameraNotReadyError
                             }
                         },
+                        enabled = !busy && hasCameraPermission && !isScannerPaused,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary
@@ -1012,10 +1215,12 @@ fun VisualImageSearchModal(
 
                     OutlinedButton(
                         onClick = {
+                            captureError = null
                             photoPickerLauncher.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                             )
                         },
+                        enabled = !busy,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("visual_search_gallery_button")
@@ -1316,11 +1521,14 @@ private fun LiveBarcodeCameraView(
 
 @Composable
 private fun LivePreviewOnlyCameraView(
+    torchEnabled: Boolean = false,
     onPreviewReady: (PreviewView) -> Unit
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val mainExecutor = ContextCompat.getMainExecutor(LocalContext.current)
     val isDisposed = remember { AtomicBoolean(false) }
+    var activeCamera by remember { mutableStateOf<Camera?>(null) }
+    var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
     var boundCameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
     var pendingProviderFuture by remember {
         mutableStateOf<com.google.common.util.concurrent.ListenableFuture<ProcessCameraProvider>?>(null)
@@ -1330,52 +1538,151 @@ private fun LivePreviewOnlyCameraView(
         onDispose {
             isDisposed.set(true)
             try {
+                activeCamera?.cameraControl?.enableTorch(false)
+            } catch (_: Exception) {
+            }
+            try {
                 val provider = boundCameraProvider ?: pendingProviderFuture?.takeIf { it.isDone }?.get()
                 provider?.unbindAll()
             } catch (_: Exception) {
             }
+            activeCamera = null
             boundCameraProvider = null
         }
     }
 
-    AndroidView(
-        factory = { ctx ->
-            val previewView = PreviewView(ctx).apply {
-                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-                scaleType = PreviewView.ScaleType.FILL_CENTER
-            }
-            onPreviewReady(previewView)
+    LaunchedEffect(torchEnabled, activeCamera) {
+        try {
+            activeCamera?.cameraControl?.enableTorch(torchEnabled)
+        } catch (_: Exception) {
+        }
+    }
 
-            val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
-            pendingProviderFuture = cameraProviderFuture
-            cameraProviderFuture.addListener({
-                try {
-                    val cameraProvider = cameraProviderFuture.get()
-                    if (isDisposed.get()) {
+    // Continuous center-viewfinder AF/AE/AWB metering for sharp close-up product & barcode photos
+    LaunchedEffect(activeCamera) {
+        val cam = activeCamera ?: return@LaunchedEffect
+        while (!isDisposed.get()) {
+            try {
+                val factory = SurfaceOrientedMeteringPointFactory(1f, 1f)
+                val centerPoint = factory.createPoint(0.5f, 0.5f)
+                val action = FocusMeteringAction.Builder(
+                    centerPoint,
+                    FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE or FocusMeteringAction.FLAG_AWB
+                )
+                    .setAutoCancelDuration(3, java.util.concurrent.TimeUnit.SECONDS)
+                    .build()
+                cam.cameraControl.startFocusAndMetering(action)
+            } catch (_: Exception) {
+            }
+            delay(2600L)
+        }
+    }
+
+    var focusTapOffset by remember { mutableStateOf<Offset?>(null) }
+    var focusTapToken by remember { mutableIntStateOf(0) }
+    val focusRingScale = remember { androidx.compose.animation.core.Animatable(1.35f) }
+    val focusRingAlpha = remember { androidx.compose.animation.core.Animatable(0f) }
+
+    LaunchedEffect(focusTapToken) {
+        if (focusTapToken > 0 && focusTapOffset != null) {
+            focusRingScale.snapTo(1.35f)
+            focusRingAlpha.snapTo(1f)
+            launch {
+                focusRingScale.animateTo(
+                    targetValue = 1.0f,
+                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+                )
+            }
+            delay(320L)
+            focusRingAlpha.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 420)
+            )
+            focusTapOffset = null
+        }
+    }
+
+    val ringColor = MaterialTheme.colorScheme.primary
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        AndroidView(
+            factory = { ctx ->
+                val previewView = PreviewView(ctx).apply {
+                    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                    scaleType = PreviewView.ScaleType.FILL_CENTER
+                }
+                previewViewRef = previewView
+                onPreviewReady(previewView)
+
+                val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
+                pendingProviderFuture = cameraProviderFuture
+                cameraProviderFuture.addListener({
+                    try {
+                        val cameraProvider = cameraProviderFuture.get()
+                        if (isDisposed.get()) {
+                            try {
+                                cameraProvider.unbindAll()
+                            } catch (_: Exception) {
+                            }
+                            return@addListener
+                        }
+                        val preview = Preview.Builder().build().also {
+                            it.surfaceProvider = previewView.surfaceProvider
+                        }
+                        boundCameraProvider = cameraProvider
+                        cameraProvider.unbindAll()
+                        val camera = cameraProvider.bindToLifecycle(
+                            lifecycleOwner,
+                            CameraSelector.DEFAULT_BACK_CAMERA,
+                            preview
+                        )
+                        activeCamera = camera
                         try {
-                            cameraProvider.unbindAll()
+                            camera.cameraControl.enableTorch(torchEnabled)
                         } catch (_: Exception) {
                         }
-                        return@addListener
+                    } catch (_: Exception) {
                     }
-                    val preview = Preview.Builder().build().also {
-                        it.surfaceProvider = previewView.surfaceProvider
-                    }
-                    boundCameraProvider = cameraProvider
-                    cameraProvider.unbindAll()
-                    cameraProvider.bindToLifecycle(
-                        lifecycleOwner,
-                        CameraSelector.DEFAULT_BACK_CAMERA,
-                        preview
-                    )
-                } catch (_: Exception) {
-                }
-            }, mainExecutor)
+                }, mainExecutor)
 
-            previewView
-        },
-        modifier = Modifier.fillMaxSize()
-    )
+                previewView
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(activeCamera) {
+                    detectTapGestures { offset ->
+                        focusTapOffset = offset
+                        focusTapToken++
+                        val cam = activeCamera ?: return@detectTapGestures
+                        val pv = previewViewRef ?: return@detectTapGestures
+                        try {
+                            val point = pv.meteringPointFactory.createPoint(offset.x, offset.y)
+                            val action = FocusMeteringAction.Builder(
+                                point,
+                                FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE
+                            )
+                                .setAutoCancelDuration(3, java.util.concurrent.TimeUnit.SECONDS)
+                                .build()
+                            cam.cameraControl.startFocusAndMetering(action)
+                        } catch (_: Exception) {
+                        }
+                    }
+                }
+        )
+
+        val tapPos = focusTapOffset
+        if (tapPos != null && focusRingAlpha.value > 0.01f) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val radiusPx = 28.dp.toPx() * focusRingScale.value
+                drawCircle(
+                    color = ringColor.copy(alpha = focusRingAlpha.value),
+                    radius = radiusPx,
+                    center = tapPos,
+                    style = Stroke(width = 2.5.dp.toPx())
+                )
+            }
+        }
+    }
 }
 
 fun shouldApplyHardwareFlagSecure(): Boolean {

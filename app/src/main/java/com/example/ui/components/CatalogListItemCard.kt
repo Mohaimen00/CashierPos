@@ -58,10 +58,14 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.i18n.LocalIsArabic
+import com.example.ui.i18n.formatVisualMatchPercent
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.util.CatalogSearchResult
 import com.example.util.FuzzySearchEngine
 import com.example.util.VisualFeatureExtractor
+import com.example.util.VisualMatchKind
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -213,6 +217,48 @@ fun CatalogListItemCard(
                             ),
                             fontWeight = FontWeight.Medium,
                             color = colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+
+                if (result.visualMatchKind != VisualMatchKind.NONE) {
+                    val strings = LocalAppStrings.current
+                    val isArabic = LocalIsArabic.current
+                    val badgeLabel = when (result.visualMatchKind) {
+                        VisualMatchKind.VISUAL_EXACT -> formatVisualMatchPercent(
+                            isArabic,
+                            ((result.visualSimilarity ?: 0f) * 100f).toInt()
+                        )
+                        VisualMatchKind.VISUAL_COLOR_VARIANT -> strings.visualMatchColorVariant
+                        VisualMatchKind.NONE -> ""
+                    }
+                    val badgeBg = when (result.visualMatchKind) {
+                        VisualMatchKind.VISUAL_COLOR_VARIANT -> colorScheme.secondaryContainer
+                        VisualMatchKind.VISUAL_EXACT -> colorScheme.surfaceContainerHighest
+                        VisualMatchKind.NONE -> colorScheme.surfaceContainerHigh
+                    }
+                    val badgeFg = when (result.visualMatchKind) {
+                        VisualMatchKind.VISUAL_COLOR_VARIANT -> colorScheme.onSecondaryContainer
+                        VisualMatchKind.VISUAL_EXACT -> colorScheme.primary
+                        VisualMatchKind.NONE -> colorScheme.onSurfaceVariant
+                    }
+                    Spacer(modifier = Modifier.height(5.dp))
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = badgeBg,
+                        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                        modifier = Modifier.testTag("visual_match_badge_${item.barcode}")
+                    ) {
+                        Text(
+                            text = badgeLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                textDirection = if (isArabic) TextDirection.Rtl else TextDirection.Ltr
+                            ),
+                            fontWeight = FontWeight.SemiBold,
+                            color = badgeFg,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)

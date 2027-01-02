@@ -152,7 +152,9 @@ import com.example.util.BarcodeDecoderUtil
 import com.example.util.ScanSoundPlayer
 import com.example.util.VisualFeatureExtractor
 import com.example.util.normalizeToWesternDigits
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val NutsCategoryVector: ImageVector by lazy {
     ImageVector.Builder(
@@ -306,7 +308,7 @@ fun CreateEditItemModal(
             onApply = { editedBitmap ->
                 showImageEditorDialog = false
                 ScanSoundPlayer.playSoftClick()
-                onUpdateDraft { it.copy(selectedBitmap = editedBitmap) }
+                onUpdateDraft { it.copy(selectedBitmap = editedBitmap, isPhotoModified = true) }
             }
         )
     }
@@ -330,7 +332,7 @@ fun CreateEditItemModal(
                     onClick = {
                         showRemoveImageConfirm = false
                         ScanSoundPlayer.playItemDeleted()
-                        onUpdateDraft { it.copy(selectedBitmap = null) }
+                        onUpdateDraft { it.copy(selectedBitmap = null, isPhotoModified = true) }
                     },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
@@ -365,10 +367,14 @@ fun CreateEditItemModal(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            val bmp = loadBitmapFromUri(context, uri)
-            if (bmp != null) {
-                val cropped = VisualFeatureExtractor.centerCropSquare(bmp, 220)
-                onUpdateDraft { it.copy(selectedBitmap = cropped) }
+            scope.launch {
+                val cropped = withContext(Dispatchers.IO) {
+                    val bmp = loadBitmapFromUri(context, uri)
+                    bmp?.let { VisualFeatureExtractor.centerCropSquare(it, 220) }
+                }
+                if (cropped != null) {
+                    onUpdateDraft { it.copy(selectedBitmap = cropped, isPhotoModified = true) }
+                }
             }
         }
     }
@@ -379,7 +385,9 @@ fun CreateEditItemModal(
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                val bmp = loadBitmapFromUri(context, uri)
+                val bmp = withContext(Dispatchers.IO) {
+                    loadBitmapFromUri(context, uri)
+                }
                 if (bmp != null) {
                     val decoded = BarcodeDecoderUtil.decodeFromBitmap(bmp)
                     if (!decoded.isNullOrBlank()) {
@@ -403,7 +411,7 @@ fun CreateEditItemModal(
     ) { bmp ->
         if (bmp != null) {
             val cropped = VisualFeatureExtractor.centerCropSquare(bmp, 220)
-            onUpdateDraft { it.copy(selectedBitmap = cropped) }
+            onUpdateDraft { it.copy(selectedBitmap = cropped, isPhotoModified = true) }
         }
     }
 
@@ -1323,7 +1331,7 @@ fun CreateEditItemModal(
                                 itemPrice,
                                 itemNotes,
                                 finalCat,
-                                selectedBitmap,
+                                if (draft.isPhotoModified) selectedBitmap else null,
                                 if (selectedBitmap != null) editingItem?.imagePath else null,
                                 if (selectedBitmap != null) editingItem?.featureVectorCsv else null,
                                 restrictSavingAndScreenshots
@@ -1350,7 +1358,7 @@ fun CreateEditItemModal(
 }
 
 @Composable
-private fun CropAndRotateImageDialog(
+internal fun CropAndRotateImageDialog(
     initialBitmap: Bitmap,
     onDismiss: () -> Unit,
     onApply: (Bitmap) -> Unit

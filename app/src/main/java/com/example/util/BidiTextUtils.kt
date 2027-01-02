@@ -49,3 +49,21 @@ fun TextStyle.withContentOrRtlDirection(): TextStyle =
  */
 fun TextStyle.withLtrDirection(): TextStyle =
     copy(textDirection = TextDirection.Ltr)
+
+/**
+ * Resolves whether [text] should lay out RTL based on its first strong Unicode directional character.
+ * Falls back to [defaultIsRtl] when [text] is empty or contains only neutral/numeric characters.
+ */
+fun resolveContentIsRtl(text: String, defaultIsRtl: Boolean): Boolean {
+    var i = 0
+    while (i < text.length) {
+        val cp = text.codePointAt(i)
+        when (Character.getDirectionality(cp)) {
+            Character.DIRECTIONALITY_RIGHT_TO_LEFT,
+            Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> return true
+            Character.DIRECTIONALITY_LEFT_TO_RIGHT -> return false
+        }
+        i += Character.charCount(cp)
+    }
+    return defaultIsRtl
+}

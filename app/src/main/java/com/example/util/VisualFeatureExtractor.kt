@@ -14,6 +14,8 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -32,12 +34,33 @@ object VisualFeatureExtractor {
     private const val FEATURE_GRID = 56
     const val VECTOR_DIMENSION = 192
     private const val VERSION_PREFIX = "v4:"
+    const val VERSION_V8_PREFIX = "v8:"
+    const val COLOR_HIST_DIM = 24
+
+    data class DualEmbedding(
+        val rgb: FloatArray,
+        val gray: FloatArray,
+        val colorHist: FloatArray = FloatArray(0),
+        val isNeural: Boolean
+    )
+
+    data class VisualMatchScore(
+        val score: Float,
+        val rgbScore: Float,
+        val grayScore: Float,
+        val isColorVariant: Boolean
+    )
 
     @Volatile
     private var appFilesDir: File? = null
 
+    @Volatile
+    private var appContext: Context? = null
+
     fun initialize(context: Context) {
-        val dir = context.applicationContext.filesDir
+        val ctx = context.applicationContext
+        appContext = ctx
+        val dir = ctx.filesDir
         appFilesDir = dir
         File(dir, ITEM_IMAGES_DIR_NAME).mkdirs()
     }
@@ -140,8 +163,9 @@ object VisualFeatureExtractor {
             return (value.byteCount / 1024).coerceAtLeast(1)
         }
     }
-    private val legacyFlagCache = WeightedLruCache<Long, Boolean>(520)
-    private val vectorCache = WeightedLruCache<Long, FloatArray>(520)
+    private val legacyFlagCache = WeightedLruCache<Long, Boolean>(4000)
+    private val vectorCache = WeightedLruCache<Long, FloatArray>(4000)
+    private val dualEmbeddingCache = WeightedLruCache<Long, DualEmbedding>(4000)
     private val photoSha256Cache = ConcurrentHashMap<String, Triple<Long, Long, String>>()
 
     fun computeBytesSha256(bytes: ByteArray): String {
@@ -387,6 +411,7 @@ object VisualFeatureExtractor {
         imageBitmapCache.remove(key)
         bitmapCache.remove(key)
         legacyFlagCache.remove(key)
+        dualEmbeddingCache.remove(key)
         val file = resolveImageFile(trimmed, context) ?: return false
         photoSha256Cache.remove(file.absolutePath)
         return try {
@@ -1076,5 +1101,439 @@ object VisualFeatureExtractor {
         }
         val denom = (sqrt(normA) * sqrt(normB)).coerceAtLeast(1e-6f)
         return (dot / denom).coerceIn(0f, 1f)
+    }
+
+    // --- v7 Dual Neural Embeddings (RGB + Glare-Resistant Grayscale + Glare-Masked Color Hist) ---
+
+    fun extractGlareMaskedColorHistogram(bitmap: Bitmap): FloatArray {
+        val side = 64
+        val square = centerCropSquare(bitmap, side)
+        val pixels = IntArray(side * side)
+        try {
+            square.getPixels(pixels, 0, side, 0, 0, side, side)
+        } finally {
+            if (square !== bitmap && !square.isRecycled) square.recycle()
+        }
+
+        val hist = FloatArray(COLOR_HIST_DIM)
+        val hsv = FloatArray(3)
+        val half = side * 0.5f
+
+        for (y in 0 until side) {
+            val dy = (y - half) / half
+            for (x in 0 until side) {
+                val dx = (x - half) / half
+                val px = pixels[y * side + x]
+                android.graphics.Color.RGBToHSV(
+                    (px shr 16) and 0xFF,
+                    (px shr 8) and 0xFF,
+                    px and 0xFF,
+                    hsv
+                )
+                val s = hsv[1]
+                val v = hsv[2]
+                // Skip specular white plastic glare and black cashier-tray / deep shadow pixels
+                if (v > 0.90f && s < 0.14f) continue
+                if (v < 0.12f) continue
+
+                val weight = exp(-0.9f * (dx * dx + dy * dy))
+                val hBin = ((hsv[0] / 360f) * 16f).toInt().coerceIn(0, 15)
+                val sBin = (s * 4f).toInt().coerceIn(0, 3)
+                val vBin = (v * 4f).toInt().coerceIn(0, 3)
+                hist[hBin] += weight * (0.25f + 0.75f * s)
+                hist[16 + sBin] += weight
+                hist[20 + vBin] += weight
+            }
+        }
+        l2NormalizeInPlace(hist)
+        return hist
+    }
+
+    fun extractDualEmbedding(bitmap: Bitmap, context: Context? = null): DualEmbedding {
+        val ctx = context?.applicationContext ?: appContext
+        val masked = BarcodeStickerMasker.maskBarcodeStickers(bitmap)
+        try {
+            val rgb = NeuralImageEmbedder.embedRgb(masked, ctx)
+            val gray = if (rgb != null) NeuralImageEmbedder.embedGrayscale(masked, ctx) else null
+            if (rgb != null && gray != null && rgb.isNotEmpty() && gray.size == rgb.size) {
+                val colorHist = extractGlareMaskedColorHistogram(masked)
+                return DualEmbedding(rgb = rgb, gray = gray, colorHist = colorHist, isNeural = true)
+            }
+            val fallback = extractFeatureVector(masked)
+            return DualEmbedding(rgb = fallback, gray = fallback, isNeural = false)
+        } finally {
+            if (masked !== bitmap && !masked.isRecycled) masked.recycle()
+        }
+    }
+
+    fun extractQueryDualProbes(source: Bitmap, context: Context? = null): List<DualEmbedding> {
+        val ctx = context?.applicationContext ?: appContext
+        if (NeuralImageEmbedder.isAvailable(ctx)) {
+            embedDualFromBitmap(source, ctx)?.let { return listOf(it) }
+        }
+        return extractQueryEnsembleVectors(source).map { vec ->
+            DualEmbedding(rgb = vec, gray = vec, isNeural = false)
+        }
+    }
+
+    fun extractAdaptiveFallbackProbes(source: Bitmap, context: Context? = null): List<DualEmbedding> {
+        val ctx = context?.applicationContext ?: appContext
+        if (!NeuralImageEmbedder.isAvailable(ctx)) return emptyList()
+        val results = ArrayList<DualEmbedding>(5)
+        val base = centerCropSquare(source, 320)
+        try {
+            // 1. Tighter 74% center crop (helps when item was held further back with hand/counter clutter)
+            val tightCrop = cropRelativeSquare(base, scaleFraction = 0.74f, shiftX = 0f, shiftY = 0f)
+            try {
+                embedDualFromBitmap(tightCrop, ctx)?.let { results.add(it) }
+            } finally {
+                if (tightCrop !== base && !tightCrop.isRecycled) tightCrop.recycle()
+            }
+
+            // 2. Zoomed-out / padded probe (helps close-up macro shots match zoomed-out catalog photos)
+            val padded = try {
+                val out = Bitmap.createBitmap(320, 320, Bitmap.Config.ARGB_8888)
+                val canvas = android.graphics.Canvas(out)
+                canvas.drawColor(0xFF808080.toInt())
+                val inner = (320 * 0.68f).toInt()
+                val offset = ((320 - inner) / 2f)
+                val scaled = Bitmap.createScaledBitmap(base, inner, inner, true)
+                canvas.drawBitmap(scaled, offset, offset, null)
+                if (scaled !== base && !scaled.isRecycled) scaled.recycle()
+                out
+            } catch (_: Exception) {
+                null
+            }
+            if (padded != null) {
+                try {
+                    embedDualFromBitmap(padded, ctx)?.let { results.add(it) }
+                } finally {
+                    if (!padded.isRecycled) padded.recycle()
+                }
+            }
+
+            // 3. 90 / 180 / 270 degree rotations (helps sideways or upside-down captures)
+            for (degrees in floatArrayOf(90f, 180f, 270f)) {
+                val rotated = try {
+                    val m = Matrix().apply { postRotate(degrees) }
+                    Bitmap.createBitmap(base, 0, 0, base.width, base.height, m, true)
+                } catch (_: Exception) {
+                    null
+                }
+                if (rotated != null) {
+                    try {
+                        embedDualFromBitmap(rotated, ctx)?.let { results.add(it) }
+                    } finally {
+                        if (rotated !== base && !rotated.isRecycled) rotated.recycle()
+                    }
+                }
+            }
+        } finally {
+            if (base !== source && !base.isRecycled) base.recycle()
+        }
+        return results
+    }
+
+    private fun embedDualFromBitmap(bmp: Bitmap, ctx: Context?): DualEmbedding? {
+        val rgb = NeuralImageEmbedder.embedRgb(bmp, ctx) ?: return null
+        val gray = NeuralImageEmbedder.embedGrayscale(bmp, ctx) ?: return null
+        return if (rgb.isNotEmpty() && gray.size == rgb.size) {
+            val colorHist = extractGlareMaskedColorHistogram(bmp)
+            DualEmbedding(rgb = rgb, gray = gray, colorHist = colorHist, isNeural = true)
+        } else {
+            null
+        }
+    }
+
+    private fun dualCacheKey(path: String, barcode: String): Long =
+        fastBase64Key(path.trim()) * 31L + barcode.hashCode().toLong() + 5L
+
+    fun putCachedDualEmbedding(item: BarcodeItem, emb: DualEmbedding) {
+        val path = item.imagePath.trim()
+        if (path.isBlank()) return
+        dualEmbeddingCache.put(dualCacheKey(path, item.barcode), emb)
+    }
+
+    /**
+     * Pre-decodes stored `v5:` Base64 embeddings into RAM on startup so searches run in ~1-2 ms
+     * with zero disk reads or Base64 parsing.
+     */
+    suspend fun prewarmDualEmbeddings(items: List<BarcodeItem>) {
+        withContext(Dispatchers.IO) {
+            for (item in items) {
+                val path = item.imagePath.trim()
+                if (path.isBlank()) continue
+                val key = dualCacheKey(path, item.barcode)
+                if (dualEmbeddingCache.get(key) != null) continue
+                val stored = item.featureVectorCsv.trim()
+                if (stored.startsWith(VERSION_V8_PREFIX)) {
+                    storedStringToDualEmbedding(stored)?.let { decoded ->
+                        dualEmbeddingCache.put(key, decoded)
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Fast non-blocking lookup for search scoring:
+     * - Returns cached or decoded `v5:` embedding in RAM (zero disk I/O).
+     * - Never blocks a search with synchronous JPEG decoding + MobileNetV3 inference when neural
+     *   is available (the background startup indexer handles un-upgraded items).
+     * - Falls back to [getOrExtractDualEmbedding] when neural is unavailable (e.g., JVM tests).
+     */
+    fun getCachedOrStoredDualEmbedding(item: BarcodeItem, context: Context? = null): DualEmbedding? {
+        val path = item.imagePath.trim()
+        if (path.isBlank()) return null
+        val ctx = context?.applicationContext ?: appContext
+        val cacheKey = dualCacheKey(path, item.barcode)
+
+        dualEmbeddingCache.get(cacheKey)?.let { cached ->
+            if (cached.isNeural || !NeuralImageEmbedder.isAvailable(ctx)) {
+                return cached
+            }
+        }
+
+        val stored = item.featureVectorCsv.trim()
+        if (stored.startsWith(VERSION_V8_PREFIX)) {
+            storedStringToDualEmbedding(stored)?.let { decoded ->
+                dualEmbeddingCache.put(cacheKey, decoded)
+                return decoded
+            }
+        }
+
+        if (!NeuralImageEmbedder.isAvailable(ctx)) {
+            return getOrExtractDualEmbedding(item, ctx)
+        }
+        return null
+    }
+
+    fun getOrExtractDualEmbedding(item: BarcodeItem, context: Context? = null): DualEmbedding? {
+        val path = item.imagePath.trim()
+        if (path.isBlank()) return null
+        val ctx = context?.applicationContext ?: appContext
+        val cacheKey = dualCacheKey(path, item.barcode)
+
+        dualEmbeddingCache.get(cacheKey)?.let { cached ->
+            if (cached.isNeural || !NeuralImageEmbedder.isAvailable(ctx)) {
+                return cached
+            }
+        }
+
+        val stored = item.featureVectorCsv.trim()
+        if (stored.startsWith(VERSION_V8_PREFIX)) {
+            storedStringToDualEmbedding(stored)?.let { decoded ->
+                dualEmbeddingCache.put(cacheKey, decoded)
+                return decoded
+            }
+        }
+
+        val bmp = loadBitmapFromPath(path, ctx)
+        if (bmp != null) {
+            val extracted = extractDualEmbedding(bmp, ctx)
+            dualEmbeddingCache.put(cacheKey, extracted)
+            return extracted
+        }
+
+        if (stored.startsWith(VERSION_PREFIX)) {
+            storedStringToDualEmbedding(stored)?.let { decoded ->
+                dualEmbeddingCache.put(cacheKey, decoded)
+                return decoded
+            }
+        }
+        return null
+    }
+
+    /**
+     * Packs a neural [DualEmbedding] into compact big-endian INT8-quantized bytes:
+     * `[short dim][float rgbScale][byte[dim] rgbQ][float grayScale][byte[dim] grayQ]`
+     * encoded as Base64 and prefixed with `v5:`.
+     * Falls back to `v4:` CSV if the embedding is not neural.
+     */
+    fun dualEmbeddingToStoredString(emb: DualEmbedding): String {
+        if (!emb.isNeural || emb.rgb.isEmpty() || emb.rgb.size != emb.gray.size || emb.rgb.size > Short.MAX_VALUE) {
+            return vectorToCsv(emb.rgb)
+        }
+        val dim = emb.rgb.size
+        val cDim = emb.colorHist.size.coerceAtMost(255)
+        val rgbScale = computeQuantScale(emb.rgb)
+        val grayScale = computeQuantScale(emb.gray)
+        val totalBytes = 2 + 4 + dim + 4 + dim + 1 + cDim
+        val buf = ByteBuffer.allocate(totalBytes).order(ByteOrder.BIG_ENDIAN)
+        buf.putShort(dim.toShort())
+        buf.putFloat(rgbScale)
+        for (v in emb.rgb) {
+            val q = kotlin.math.round(v / rgbScale).toInt().coerceIn(-127, 127)
+            buf.put(q.toByte())
+        }
+        buf.putFloat(grayScale)
+        for (v in emb.gray) {
+            val q = kotlin.math.round(v / grayScale).toInt().coerceIn(-127, 127)
+            buf.put(q.toByte())
+        }
+        buf.put(cDim.toByte())
+        for (i in 0 until cDim) {
+            val q = kotlin.math.round(emb.colorHist[i].coerceIn(0f, 1f) * 255f).toInt().coerceIn(0, 255)
+            buf.put(q.toByte())
+        }
+        return VERSION_V8_PREFIX + encodeBase64NoWrap(buf.array())
+    }
+
+    fun storedStringToDualEmbedding(stored: String): DualEmbedding? {
+        val clean = stored.trim()
+        if (clean.isEmpty()) return null
+        if (clean.startsWith(VERSION_V8_PREFIX)) {
+            return try {
+                val payload = clean.removePrefix(VERSION_V8_PREFIX)
+                val bytes = decodeBase64(payload)
+                if (bytes.size < 11) return null
+                val buf = ByteBuffer.wrap(bytes).order(ByteOrder.BIG_ENDIAN)
+                val dim = buf.short.toInt() and 0xFFFF
+                val minExpected = 2 + 4 + dim + 4 + dim + 1
+                if (dim <= 0 || bytes.size < minExpected) return null
+                val rgbScale = buf.float
+                val rgb = FloatArray(dim)
+                for (i in 0 until dim) {
+                    rgb[i] = buf.get().toInt() * rgbScale
+                }
+                val grayScale = buf.float
+                val gray = FloatArray(dim)
+                for (i in 0 until dim) {
+                    gray[i] = buf.get().toInt() * grayScale
+                }
+                val cDim = buf.get().toInt() and 0xFF
+                if (bytes.size != minExpected + cDim) return null
+                val colorHist = if (cDim > 0) {
+                    val ch = FloatArray(cDim)
+                    for (i in 0 until cDim) {
+                        ch[i] = (buf.get().toInt() and 0xFF) / 255f
+                    }
+                    l2NormalizeInPlace(ch)
+                    ch
+                } else {
+                    FloatArray(0)
+                }
+                l2NormalizeInPlace(rgb)
+                l2NormalizeInPlace(gray)
+                DualEmbedding(rgb = rgb, gray = gray, colorHist = colorHist, isNeural = true)
+            } catch (_: Throwable) {
+                null
+            }
+        }
+        if (clean.startsWith(VERSION_PREFIX)) {
+            val vec = csvToVector(clean)
+            if (vec.size == VECTOR_DIMENSION) {
+                return DualEmbedding(rgb = vec, gray = vec, isNeural = false)
+            }
+        }
+        return null
+    }
+
+    fun computeDualSimilarity(
+        queryProbes: List<DualEmbedding>,
+        itemEmb: DualEmbedding
+    ): VisualMatchScore {
+        if (queryProbes.isEmpty()) {
+            return VisualMatchScore(score = 0f, rgbScore = 0f, grayScore = 0f, isColorVariant = false)
+        }
+        val neuralQueries = queryProbes.filter { it.isNeural }
+        if (itemEmb.isNeural && neuralQueries.isNotEmpty()) {
+            var bestRgb = 0f
+            var bestGray = 0f
+            var bestColor = 0f
+            var hasColorMatch = false
+            for (q in neuralQueries) {
+                if (q.rgb.size == itemEmb.rgb.size) {
+                    val rgbSim = normalizedDotClamped(q.rgb, itemEmb.rgb)
+                    if (rgbSim > bestRgb) bestRgb = rgbSim
+                }
+                if (q.gray.size == itemEmb.gray.size) {
+                    val graySim = normalizedDotClamped(q.gray, itemEmb.gray)
+                    if (graySim > bestGray) bestGray = graySim
+                }
+                if (q.colorHist.isNotEmpty() && q.colorHist.size == itemEmb.colorHist.size) {
+                    val colorSim = normalizedDotClamped(q.colorHist, itemEmb.colorHist)
+                    if (colorSim > bestColor) bestColor = colorSim
+                    hasColorMatch = true
+                }
+            }
+            val exactScore = if (hasColorMatch) {
+                0.56f * bestRgb + 0.30f * bestGray + 0.14f * bestColor
+            } else {
+                0.62f * bestRgb + 0.38f * bestGray
+            }
+            val variantScore = (0.93f * bestGray + 0.07f * bestRgb) * 0.95f
+            val isColorVariant = bestGray >= 0.44f && (bestGray - bestRgb) >= 0.08f && variantScore > exactScore
+            val finalScore = max(exactScore, variantScore).coerceIn(0f, 1f)
+            return VisualMatchScore(
+                score = finalScore,
+                rgbScore = bestRgb,
+                grayScore = bestGray,
+                isColorVariant = isColorVariant
+            )
+        }
+
+        val classicalQueries = queryProbes.map { it.rgb }.filter { it.size == itemEmb.rgb.size }
+        if (classicalQueries.isEmpty()) {
+            return VisualMatchScore(score = 0f, rgbScore = 0f, grayScore = 0f, isColorVariant = false)
+        }
+        val sim = computeEnsembleSimilarity(classicalQueries, itemEmb.rgb)
+        return VisualMatchScore(
+            score = sim,
+            rgbScore = sim,
+            grayScore = sim,
+            isColorVariant = false
+        )
+    }
+
+    private fun computeQuantScale(vec: FloatArray): Float {
+        var maxAbs = 0f
+        for (v in vec) {
+            val a = kotlin.math.abs(v)
+            if (a > maxAbs) maxAbs = a
+        }
+        return if (maxAbs > 1e-8f) maxAbs / 127f else 1f
+    }
+
+    private fun l2NormalizeInPlace(vec: FloatArray) {
+        var sumSq = 0f
+        for (v in vec) {
+            sumSq += v * v
+        }
+        val norm = sqrt(sumSq).coerceAtLeast(1e-6f)
+        for (i in vec.indices) {
+            vec[i] /= norm
+        }
+    }
+
+    private fun normalizedDotClamped(a: FloatArray, b: FloatArray): Float {
+        var dot = 0f
+        var normA = 0f
+        var normB = 0f
+        val len = min(a.size, b.size)
+        for (i in 0 until len) {
+            dot += a[i] * b[i]
+            normA += a[i] * a[i]
+            normB += b[i] * b[i]
+        }
+        val denom = (sqrt(normA) * sqrt(normB)).coerceAtLeast(1e-6f)
+        return (dot / denom).coerceIn(0f, 1f)
+    }
+
+    private fun encodeBase64NoWrap(bytes: ByteArray): String {
+        return try {
+            val encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
+            encoded ?: java.util.Base64.getEncoder().encodeToString(bytes)
+        } catch (_: Throwable) {
+            java.util.Base64.getEncoder().encodeToString(bytes)
+        }
+    }
+
+    private fun decodeBase64(input: String): ByteArray {
+        return try {
+            Base64.decode(input, Base64.DEFAULT) ?: java.util.Base64.getDecoder().decode(input)
+        } catch (_: Throwable) {
+            java.util.Base64.getDecoder().decode(input)
+        }
     }
 }

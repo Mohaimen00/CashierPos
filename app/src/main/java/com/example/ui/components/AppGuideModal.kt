@@ -489,9 +489,9 @@ fun AppGuideContent(
                                     icon = Icons.Default.ImageSearch,
                                     title = if (isArabic) "البحث بالصورة" else "Visual Image Search",
                                     description = if (isArabic) {
-                                        "افتح البحث ثم انقر على أيقونة البحث بالصورة الموجودة يسار شريط البحث للعثور على المنتج باستخدام الكاميرا أو صورة محفوظة في جهازك."
+                                        "افتح البحث ثم انقر على أيقونة البحث بالصورة للعثور على المنتج بالكاميرا أو من المعرض بدون إنترنت (يدعم الألوان والنكهات المختلفة لنفس المنتج). انقر على الشاشة للتركيز التلقائي أو شغّل الفلاش، ثم انقر على صورة البحث لإعادة القص أو اضغط عرض المزيد من النتائج."
                                     } else {
-                                        "Open Search and tap the photo-search icon inside the left side of the search bar to find items visually using your camera or a saved gallery photo."
+                                        "Open Search and tap the photo-search icon to match items offline from your camera or gallery (including different colors and flavors of the same product). Tap to focus or use the torch, tap the query thumbnail to re-crop, or press Show more matches to widen results."
                                     },
                                     illustration = { SearchBarImageAndHistoryIllustration() }
                                 ),
@@ -735,14 +735,14 @@ fun AppGuideContent(
                                 GuideTipItem(
                                     icon = Icons.Default.SportsSoccer,
                                     title = if (isArabic) "ريال مدريد" else "Real Madrid",
-                                    badge = "0707",
-                                    description = if (isArabic) "ابحث أو امسح 0707 لفتح الشعار والسمة." else "Search or scan 0707 for the crest and theme."
+                                    badge = "07",
+                                    description = if (isArabic) "ابحث أو امسح 07 لفتح الشعار والسمة." else "Search or scan 07 for the crest and theme."
                                 ),
                                 GuideTipItem(
                                     icon = Icons.Default.SportsSoccer,
                                     title = if (isArabic) "برشلونة" else "FC Barcelona",
-                                    badge = "1010",
-                                    description = if (isArabic) "ابحث أو امسح 1010 لفتح الشعار والسمة." else "Search or scan 1010 for the crest and theme."
+                                    badge = "10",
+                                    description = if (isArabic) "ابحث أو امسح 10 لفتح الشعار والسمة." else "Search or scan 10 for the crest and theme."
                                 ),
                                 GuideTipItem(
                                     icon = Icons.Default.Palette,

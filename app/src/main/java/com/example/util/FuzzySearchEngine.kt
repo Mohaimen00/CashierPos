@@ -11,10 +11,17 @@ data class KeywordGroup(
     val words: List<String>
 )
 
+enum class VisualMatchKind {
+    NONE,
+    VISUAL_EXACT,
+    VISUAL_COLOR_VARIANT
+}
+
 data class CatalogSearchResult(
     val item: BarcodeItem,
     val fuzzyScore: Float,
-    val visualSimilarity: Float? = null
+    val visualSimilarity: Float? = null,
+    val visualMatchKind: VisualMatchKind = VisualMatchKind.NONE
 )
 
 object FuzzySearchEngine {

@@ -42,7 +42,7 @@
 ## What Makes It Fast & Useful
 
 - **Fast scanning and display:** Stabilized live camera scanning, barcode decoding from saved photos, a square QR scanner for pairing, and high-contrast rendering. Hold a barcode card to boost screen brightness, pull down to Scan Lock it, swipe between nearby items, or tap to copy.
-- **Smart bilingual and photo search:** Typo-tolerant Arabic and English search with numeral normalization, custom synonym groups, and history chips. Image search runs completely offline using an on-device neural model that also surfaces different colors and flavors, and matches photographed barcodes even with 1–3 misread digits.
+- **Smart bilingual and photo search:** Typo-tolerant Arabic and English search with numeral normalization, custom synonym groups, and history chips. Image search runs completely offline using an on-device neural model that also surfaces different colors and flavors of the same product.
 - **Offline beaming and Beam Tray:** Send unsaved codes or notes with Quick Beam, target specific registers, or queue items into a Beam Tray. Supports Show Mode for screen-to-scanner handoff, Save New Only on receive, and received beam history.
 - **Wireless sync and shift analytics:** Merge selected catalog fields wirelessly in one archive, and track daily/weekly scan counts and top items within your configured shift hours. Stats sync automatically when devices reconnect.
 - **Built for daily shifts:** Full English and Arabic UI (auto-matches device language on first launch) with Readex Pro Arabic typography, RTL content layout, Western `0–9` numerals, 9 themes (including true-black OLED Black), a bilingual in-app guide, Smart Photo Loading, Recently Deleted recovery, a duplicate barcode cleaner, and Export/Import backups.

@@ -25,6 +25,7 @@ import com.example.mesh.UnifiedSyncAppliedItemChange
 import com.example.mesh.UnifiedSyncFieldSelection
 import com.example.mesh.UnifiedSyncOffer
 import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.isolateLtr
 import com.example.ui.managers.BeamTrayState
 import com.example.ui.managers.PosAnalyticsManager
 import com.example.ui.managers.PosBackupManager
@@ -34,8 +35,10 @@ import com.example.util.CatalogSearchResult
 import com.example.util.FuzzySearchEngine
 import com.example.util.KeywordGroup
 import com.example.util.NearbyPermissionsHelper
+import com.example.util.NeuralImageEmbedder
 import com.example.util.ScanSoundPlayer
 import com.example.util.VisualFeatureExtractor
+import com.example.util.VisualMatchKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -82,9 +85,13 @@ enum class ActiveModal {
 
 data class VisualSearchState(
     val isActive: Boolean = false,
+    val isProcessing: Boolean = false,
     val queryBitmap: Bitmap? = null,
+    val querySourceBitmap: Bitmap? = null,
     val queryVector: FloatArray = FloatArray(0),
-    val queryEnsemble: List<FloatArray> = emptyList()
+    val queryEnsemble: List<FloatArray> = emptyList(),
+    val queryDualProbes: List<VisualFeatureExtractor.DualEmbedding> = emptyList(),
+    val showAllVisualMatches: Boolean = false
 )
 
 data class SelectionState(
@@ -104,6 +111,7 @@ data class CreateDraftState(
     val showNewCategoryInput: Boolean = false,
     val newCategoryName: String = "",
     val selectedBitmap: Bitmap? = null,
+    val isPhotoModified: Boolean = false,
     val restrictSavingAndScreenshots: Boolean = false
 )
 
@@ -376,7 +384,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun tryTriggerSecretCode(raw: String): Boolean {
         return when (raw.trim()) {
-            "0707" -> {
+            "07" -> {
                 val newly = unlockSecretTheme(AppThemePreset.MADRID)
                 if (newly) setThemePreset(AppThemePreset.MADRID)
                 _easterEggEvent.value = com.example.ui.components.EasterEggTrigger(
@@ -385,7 +393,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 true
             }
-            "1010" -> {
+            "10" -> {
                 val newly = unlockSecretTheme(AppThemePreset.BARCA)
                 if (newly) setThemePreset(AppThemePreset.BARCA)
                 _easterEggEvent.value = com.example.ui.components.EasterEggTrigger(
@@ -426,6 +434,10 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _appUpdateState = MutableStateFlow(com.example.util.AppUpdateUiState())
     val appUpdateState: StateFlow<com.example.util.AppUpdateUiState> = _appUpdateState.asStateFlow()
+
+    // Separate flow for one-time background v5 indexing progress (does not re-trigger filteredResultsFlow)
+    private val _visualIndexingProgress = MutableStateFlow<Pair<Int, Int>?>(null)
+    val visualIndexingProgress: StateFlow<Pair<Int, Int>?> = _visualIndexingProgress.asStateFlow()
 
     private val isAutoUpdateCheckInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
     private var indicatorUpdateErrorResetJob: Job? = null
@@ -993,6 +1005,46 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         checkForUpdatesIfDue()
+        // Pre-load existing v8 embeddings into RAM and reactively index newly synced/imported photos
+        viewModelScope.launch(Dispatchers.IO) {
+            val app = getApplication<Application>()
+            val attemptedKeys = HashSet<String>()
+            repository.allItems.collect { allItems ->
+                VisualFeatureExtractor.prewarmDualEmbeddings(allItems)
+                if (!NeuralImageEmbedder.isAvailable(app)) return@collect
+                val itemsToUpgrade = allItems.filter { item ->
+                    item.imagePath.isNotBlank() &&
+                        !item.featureVectorCsv.startsWith(VisualFeatureExtractor.VERSION_V8_PREFIX) &&
+                        attemptedKeys.add("${item.id}:${item.imagePath}")
+                }
+                if (itemsToUpgrade.isEmpty()) return@collect
+                val total = itemsToUpgrade.size
+                _visualIndexingProgress.value = 0 to total
+                try {
+                    itemsToUpgrade.forEachIndexed { index, item ->
+                        runCatching {
+                            val bmp = VisualFeatureExtractor.loadBitmapFromPath(item.imagePath, app) ?: return@runCatching
+                            val dual = VisualFeatureExtractor.extractDualEmbedding(bmp, app)
+                            if (dual.isNeural) {
+                                // Cache immediately so it is searchable in RAM right away
+                                VisualFeatureExtractor.putCachedDualEmbedding(item, dual)
+                                val encoded = VisualFeatureExtractor.dualEmbeddingToStoredString(dual)
+                                if (encoded.startsWith(VisualFeatureExtractor.VERSION_V8_PREFIX)) {
+                                    repository.updateItem(item.copy(featureVectorCsv = encoded))
+                                }
+                            }
+                        }
+                        val done = index + 1
+                        if (done % 4 == 0 || done == total) {
+                            _visualIndexingProgress.value = done to total
+                        }
+                        kotlinx.coroutines.yield()
+                    }
+                } finally {
+                    _visualIndexingProgress.value = null
+                }
+            }
+        }
         viewModelScope.launch(Dispatchers.Default) {
             var lastPrewarmedFingerprint: Int? = null
             combine(repository.allItems, smartPhotoLoadingEnabledFlow) { items, smartPhotoLoading ->
@@ -1082,11 +1134,17 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 ) {
                     toggleMesh(false)
-                    val reason = if (!isScreenOn) "screen off" else "inactivity with 0 connected peers"
+                    val msg = if (isArabicUi()) {
+                        val arReason = if (!isScreenOn) "الشاشة مغلقة" else "بدون اتصال"
+                        "تم إيقاف الاتصال القريب لتوفير البطارية (${isolateLtr("$timeoutMin")} د — $arReason)"
+                    } else {
+                        val reason = if (!isScreenOn) "screen off" else "inactivity with 0 connected peers"
+                        "Offline Beam turned off to save battery ($timeoutMin min $reason)"
+                    }
                     syncCoordinator.showTemporaryBeamFeedback(
-                        message = "Offline Beam turned off to save battery ($timeoutMin min $reason)",
+                        message = msg,
                         durationMs = 3500L,
-                        matchPrefix = "Offline Beam turned off"
+                        matchPrefix = beamTurnedOffPrefix()
                     )
                 }
             }
@@ -1120,38 +1178,16 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         return when {
-            visualState.isActive && visualState.queryVector.isNotEmpty() -> {
-                val queryProbes = visualState.queryEnsemble.ifEmpty { listOf(visualState.queryVector) }
-                val minThreshold = 0.52f
-
-                fun scorePool(pool: List<BarcodeItem>): List<CatalogSearchResult> {
-                    return pool
-                        .filter { it.imagePath.isNotBlank() }
-                        .mapNotNull { item ->
-                            val itemVec = VisualFeatureExtractor.getOrExtractItemVector(item)
-                            if (itemVec.isEmpty()) return@mapNotNull null
-                            val sim = VisualFeatureExtractor.computeEnsembleSimilarity(queryProbes, itemVec)
-                            CatalogSearchResult(
-                                item = item,
-                                fuzzyScore = sim,
-                                visualSimilarity = sim
-                            )
-                        }
-                        .sortedByDescending { it.visualSimilarity ?: 0f }
-                }
-
-                var scored = scorePool(categoryFiltered)
-                if ((scored.firstOrNull()?.visualSimilarity ?: 0f) < minThreshold && selectedCategory.isNotBlank()) {
-                    scored = scorePool(items)
-                }
-
-                val topScore = scored.firstOrNull()?.visualSimilarity ?: 0f
-                val relativeCutoff = (topScore - 0.095f).coerceAtLeast(minThreshold)
-                if (topScore < minThreshold) {
-                    emptyList()
-                } else {
-                    scored.filter { (it.visualSimilarity ?: 0f) >= relativeCutoff }.take(5)
-                }
+            visualState.isActive && (
+                visualState.queryDualProbes.isNotEmpty() ||
+                    visualState.queryVector.isNotEmpty()
+                ) -> {
+                computeVisualSearchResults(
+                    items = items,
+                    categoryFiltered = categoryFiltered,
+                    selectedCategory = selectedCategory,
+                    visualState = visualState
+                )
             }
             query.isNotBlank() -> {
                 val allMatches = FuzzySearchEngine.search(
@@ -1491,6 +1527,17 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun isArabicUi(): Boolean = appLanguageFlow.value == AppLanguage.ARABIC
+
+    private fun upToDateMessage(version: String): String =
+        if (isArabicUi()) "التطبيق محدّث (${isolateLtr("v$version")})" else "Up to date (v$version)"
+
+    private fun checkingUpdatesMessage(): String =
+        if (isArabicUi()) "جاري التحقق من التحديثات…" else "Checking GitHub…"
+
+    private fun beamTurnedOffPrefix(): String =
+        if (isArabicUi()) "تم إيقاف الاتصال القريب" else "Offline Beam turned off"
+
     fun quickCheckForUpdatesInPlace() {
         val current = _appUpdateState.value
         if (current.phase == com.example.util.AppUpdatePhase.CHECKING ||
@@ -1499,7 +1546,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         ) return
         _appUpdateState.value = current.copy(
             phase = com.example.util.AppUpdatePhase.CHECKING,
-            statusMessage = "Checking GitHub…",
+            statusMessage = checkingUpdatesMessage(),
             showDialog = false,
             isCheckingInDialog = false
         )
@@ -1527,7 +1574,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             _appUpdateState.value = current.copy(
                 phase = com.example.util.AppUpdatePhase.CHECKING,
-                statusMessage = "Checking GitHub…",
+                statusMessage = checkingUpdatesMessage(),
                 isCheckingInDialog = false
             )
         }
@@ -1588,7 +1635,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                     _appUpdateState.value = com.example.util.AppUpdateUiState(
                         phase = com.example.util.AppUpdatePhase.UP_TO_DATE,
                         release = resolvedRelease,
-                        statusMessage = "Up to date (v$currentVersion)",
+                        statusMessage = upToDateMessage(currentVersion),
                         showDialog = false,
                         hasUnseenNotes = computeHasUnseenNotes(resolvedRelease),
                         isCheckingInDialog = false
@@ -1598,7 +1645,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                     _appUpdateState.value = com.example.util.AppUpdateUiState(
                         phase = com.example.util.AppUpdatePhase.UP_TO_DATE,
                         release = resolvedRelease,
-                        statusMessage = "Up to date (v$currentVersion)",
+                        statusMessage = upToDateMessage(currentVersion),
                         showDialog = true,
                         hasUnseenNotes = false,
                         isCheckingInDialog = false
@@ -1627,7 +1674,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                     _appUpdateState.value = com.example.util.AppUpdateUiState(
                         phase = com.example.util.AppUpdatePhase.UP_TO_DATE,
                         release = resolvedRelease,
-                        statusMessage = "Up to date (v$currentVersion)",
+                        statusMessage = upToDateMessage(currentVersion),
                         showDialog = false,
                         hasUnseenNotes = computeHasUnseenNotes(resolvedRelease),
                         isCheckingInDialog = false
@@ -1641,7 +1688,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                     _appUpdateState.value = com.example.util.AppUpdateUiState(
                         phase = com.example.util.AppUpdatePhase.UP_TO_DATE,
                         release = resolvedRelease,
-                        statusMessage = "Up to date (v$currentVersion)",
+                        statusMessage = upToDateMessage(currentVersion),
                         showDialog = true,
                         hasUnseenNotes = false,
                         isCheckingInDialog = false
@@ -1675,7 +1722,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                         _appUpdateState.value = com.example.util.AppUpdateUiState(
                             phase = com.example.util.AppUpdatePhase.UP_TO_DATE,
                             release = cached,
-                            statusMessage = "Up to date (v$currentVersion)",
+                            statusMessage = upToDateMessage(currentVersion),
                             showDialog = true,
                             hasUnseenNotes = false,
                             isCheckingInDialog = false
@@ -1717,7 +1764,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
             _appUpdateState.value = current.copy(
                 phase = com.example.util.AppUpdatePhase.UP_TO_DATE,
                 release = cached,
-                statusMessage = "Up to date (v${com.example.BuildConfig.VERSION_NAME})",
+                statusMessage = upToDateMessage(com.example.BuildConfig.VERSION_NAME),
                 showDialog = true,
                 hasUnseenNotes = false,
                 isCheckingInDialog = false
@@ -1800,7 +1847,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
             phase = com.example.util.AppUpdatePhase.DOWNLOADING,
             downloadedBytes = 0L,
             totalBytes = release.apkSizeBytes,
-            statusMessage = "Downloading ${release.tagName}…",
+            statusMessage = if (isArabicUi()) "جاري تحميل ${isolateLtr(release.tagName)}…" else "Downloading ${release.tagName}…",
             showDialog = !fromIndicator,
             startedFromIndicator = fromIndicator,
             pendingAutoInstall = false
@@ -1833,7 +1880,11 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                         downloadedApkPath = apkFile.absolutePath,
                         showDialog = false,
                         pendingAutoInstall = true,
-                        statusMessage = "Update ${release.tagName} ready — tap to install"
+                        statusMessage = if (isArabicUi()) {
+                            "التحديث ${isolateLtr(release.tagName)} جاهز — اضغط للتثبيت"
+                        } else {
+                            "Update ${release.tagName} ready — tap to install"
+                        }
                     )
                 }
             } catch (t: Throwable) {
@@ -2072,9 +2123,9 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
             prefs.edit().putBoolean("mesh_enabled", false).apply()
             nearbyMeshManager.stopMesh()
             syncCoordinator.showTemporaryBeamFeedback(
-                message = "Offline Beam turned off (Bluetooth disabled)",
+                message = if (isArabicUi()) "تم إيقاف الاتصال القريب (تم إيقاف البلوتوث)" else "Offline Beam turned off (Bluetooth disabled)",
                 durationMs = 3000L,
-                matchPrefix = "Offline Beam turned off"
+                matchPrefix = beamTurnedOffPrefix()
             )
         }
     }
@@ -2085,9 +2136,9 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
             toggleMesh(true)
             if (isMeshEnabledFlow.value) {
                 syncCoordinator.showTemporaryBeamFeedback(
-                    message = "Bluetooth enabled — Offline Beam active",
+                    message = if (isArabicUi()) "تم تفعيل البلوتوث — الاتصال القريب نشط" else "Bluetooth enabled — Offline Beam active",
                     durationMs = 3000L,
-                    matchPrefix = "Bluetooth enabled"
+                    matchPrefix = if (isArabicUi()) "تم تفعيل البلوتوث" else "Bluetooth enabled"
                 )
             }
         }
@@ -2106,9 +2157,9 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
             prefs.edit().putBoolean("mesh_enabled", false).apply()
             nearbyMeshManager.stopMesh()
             syncCoordinator.showTemporaryBeamFeedback(
-                message = "Offline Beam turned off (Wi-Fi disabled)",
+                message = if (isArabicUi()) "تم إيقاف الاتصال القريب (تم إيقاف الواي فاي)" else "Offline Beam turned off (Wi-Fi disabled)",
                 durationMs = 3000L,
-                matchPrefix = "Offline Beam turned off"
+                matchPrefix = beamTurnedOffPrefix()
             )
         }
     }
@@ -2119,9 +2170,9 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
             toggleMesh(true)
             if (isMeshEnabledFlow.value) {
                 syncCoordinator.showTemporaryBeamFeedback(
-                    message = "Wi-Fi enabled — Offline Beam active",
+                    message = if (isArabicUi()) "تم تفعيل الواي فاي — الاتصال القريب نشط" else "Wi-Fi enabled — Offline Beam active",
                     durationMs = 3000L,
-                    matchPrefix = "Wi-Fi enabled"
+                    matchPrefix = if (isArabicUi()) "تم تفعيل الواي فاي" else "Wi-Fi enabled"
                 )
             }
         }
@@ -2343,9 +2394,13 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
             if (existing != null) {
                 ScanSoundPlayer.triggerSelectionHaptic()
                 syncCoordinator.showTemporaryBeamFeedback(
-                    message = "\"$cleanName\" already exists in catalog",
+                    message = if (isArabicUi()) {
+                        "\"$cleanName\" موجود مسبقاً في قائمة المواد"
+                    } else {
+                        "\"$cleanName\" already exists in catalog"
+                    },
                     durationMs = 2400L,
-                    matchPrefix = "\"$cleanName\" already exists"
+                    matchPrefix = if (isArabicUi()) "\"$cleanName\" موجود مسبقاً" else "\"$cleanName\" already exists"
                 )
                 return@launch
             }
@@ -2367,9 +2422,13 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
             )
             ScanSoundPlayer.playItemSaved()
             syncCoordinator.showTemporaryBeamFeedback(
-                message = "Saved \"$cleanName\" to catalog",
+                message = if (isArabicUi()) {
+                    "تم حفظ \"$cleanName\" في قائمة المواد"
+                } else {
+                    "Saved \"$cleanName\" to catalog"
+                },
                 durationMs = 2800L,
-                matchPrefix = "Saved \"$cleanName\""
+                matchPrefix = if (isArabicUi()) "تم حفظ \"$cleanName\"" else "Saved \"$cleanName\""
             )
         }
     }
@@ -2420,15 +2479,23 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
             if (addedCount > 0) {
                 ScanSoundPlayer.playItemSaved()
                 val msg = if (skippedCount > 0) {
-                    "Saved $addedCount new • $skippedCount already in catalog"
+                    if (isArabicUi()) {
+                        "تم حفظ ${isolateLtr("$addedCount")} جديد • ${isolateLtr("$skippedCount")} موجود مسبقاً"
+                    } else {
+                        "Saved $addedCount new • $skippedCount already in catalog"
+                    }
                 } else {
-                    "Saved $addedCount new item(s) to catalog"
+                    if (isArabicUi()) {
+                        "تم حفظ ${isolateLtr("$addedCount")} مادة جديدة في قائمة المواد"
+                    } else {
+                        "Saved $addedCount new item(s) to catalog"
+                    }
                 }
                 syncCoordinator.showTemporaryBeamFeedback(message = msg, durationMs = 3000L)
             } else {
                 ScanSoundPlayer.triggerSelectionHaptic()
                 syncCoordinator.showTemporaryBeamFeedback(
-                    message = "All items already exist in catalog",
+                    message = if (isArabicUi()) "جميع المواد موجودة مسبقاً في قائمة المواد" else "All items already exist in catalog",
                     durationMs = 2600L
                 )
             }
@@ -3126,12 +3193,16 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                 } else {
                     ScanSoundPlayer.playActionError()
                 }
-                val msg = if (wroteOk) "Backup exported successfully" else "Failed to export backup file"
+                val msg = if (wroteOk) {
+                    "Backup exported successfully"
+                } else {
+                    if (isArabicUi()) "فشل تصدير ملف النسخة الاحتياطية" else "Failed to export backup file"
+                }
                 syncCoordinator.showTemporaryBeamFeedback(message = msg, durationMs = 3000L)
             } catch (_: Exception) {
                 ScanSoundPlayer.playActionError()
                 syncCoordinator.showTemporaryBeamFeedback(
-                    message = "Failed to export backup file",
+                    message = if (isArabicUi()) "فشل تصدير ملف النسخة الاحتياطية" else "Failed to export backup file",
                     durationMs = 3000L
                 )
             }
@@ -3150,21 +3221,21 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                     } else {
                         ScanSoundPlayer.playActionError()
                         syncCoordinator.showTemporaryBeamFeedback(
-                            message = "Selected backup file is empty or invalid",
+                            message = if (isArabicUi()) "ملف النسخة الاحتياطية المختار فارغ أو غير صالح" else "Selected backup file is empty or invalid",
                             durationMs = 3000L
                         )
                     }
                 } else {
                     ScanSoundPlayer.playActionError()
                     syncCoordinator.showTemporaryBeamFeedback(
-                        message = "Selected backup file is empty",
+                        message = if (isArabicUi()) "ملف النسخة الاحتياطية المختار فارغ" else "Selected backup file is empty",
                         durationMs = 3000L
                     )
                 }
             } catch (_: Exception) {
                 ScanSoundPlayer.playActionError()
                 syncCoordinator.showTemporaryBeamFeedback(
-                    message = "Failed to read backup file",
+                    message = if (isArabicUi()) "فشل قراءة ملف النسخة الاحتياطية" else "Failed to read backup file",
                     durationMs = 3000L
                 )
             }
@@ -3313,22 +3384,156 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
 
     fun runVisualSimilaritySearch(capturedBitmap: Bitmap) {
         viewModelScope.launch {
-            val (cropped, ensemble) = withContext(Dispatchers.Default) {
+            visualSearchFlow.value = visualSearchFlow.value.copy(isProcessing = true)
+            val app = getApplication<Application>()
+            val cachedItems = allItemsStateFlow.value
+            val (previewThumb, sourceForRecrop, finalProbes) = withContext(Dispatchers.Default) {
                 val sq = VisualFeatureExtractor.centerCropSquare(capturedBitmap, 220)
-                val probes = VisualFeatureExtractor.extractQueryEnsembleVectors(capturedBitmap)
-                sq to probes
+                val maxRecropSide = minOf(640, minOf(capturedBitmap.width, capturedBitmap.height)).coerceAtLeast(220)
+                val recropBmp = VisualFeatureExtractor.centerCropSquare(capturedBitmap, maxRecropSide)
+                val primaryProbes = VisualFeatureExtractor.extractQueryDualProbes(capturedBitmap, app)
+
+                // Adaptive retry: only run tighter crop, zoomed-out pad & 90/180/270 rotations when top score is weak (< 0.62)
+                var probes = primaryProbes
+                if (primaryProbes.any { it.isNeural } && cachedItems.isNotEmpty()) {
+                    var bestPrimary = 0f
+                    for (item in cachedItems) {
+                        if (item.imagePath.isBlank()) continue
+                        val emb = VisualFeatureExtractor.getCachedOrStoredDualEmbedding(item, app) ?: continue
+                        val sim = VisualFeatureExtractor.computeDualSimilarity(primaryProbes, emb).score
+                        if (sim > bestPrimary) {
+                            bestPrimary = sim
+                            if (bestPrimary >= 0.62f) break
+                        }
+                    }
+                    if (bestPrimary < 0.62f) {
+                        val fallbackProbes = VisualFeatureExtractor.extractAdaptiveFallbackProbes(capturedBitmap, app)
+                        if (fallbackProbes.isNotEmpty()) {
+                            probes = primaryProbes + fallbackProbes
+                        }
+                    }
+                }
+                Triple(sq, recropBmp, probes)
             }
-            val primaryVec = ensemble.firstOrNull() ?: FloatArray(0)
+            val primaryDual = finalProbes.firstOrNull()
+            val legacyProbes = finalProbes.filter { !it.isNeural }.map { it.rgb }
             visibleCatalogLimitFlow.value = CATALOG_PAGE_SIZE
             _searchQuery.value = ""
             visualSearchFlow.value = VisualSearchState(
                 isActive = true,
-                queryBitmap = cropped,
-                queryVector = primaryVec,
-                queryEnsemble = ensemble
+                isProcessing = false,
+                queryBitmap = previewThumb,
+                querySourceBitmap = sourceForRecrop,
+                queryVector = primaryDual?.rgb ?: FloatArray(0),
+                queryEnsemble = legacyProbes,
+                queryDualProbes = finalProbes,
+                showAllVisualMatches = false
             )
             activeModalFlow.value = ActiveModal.NONE
         }
+    }
+
+    fun expandVisualSearchResults() {
+        if (!visualSearchFlow.value.isActive) return
+        visualSearchFlow.value = visualSearchFlow.value.copy(showAllVisualMatches = true)
+    }
+
+    private fun computeVisualSearchResults(
+        items: List<BarcodeItem>,
+        categoryFiltered: List<BarcodeItem>,
+        selectedCategory: String,
+        visualState: VisualSearchState
+    ): List<CatalogSearchResult> {
+        val hasNeuralProbe = visualState.queryDualProbes.any { it.isNeural }
+        val minThreshold = when {
+            visualState.showAllVisualMatches && hasNeuralProbe -> 0.26f
+            visualState.showAllVisualMatches -> 0.36f
+            hasNeuralProbe -> 0.36f
+            else -> 0.52f
+        }
+        val relativeDelta = if (hasNeuralProbe) 0.12f else 0.095f
+        val maxVisualResults = when {
+            visualState.showAllVisualMatches -> 30
+            hasNeuralProbe -> 12
+            else -> 8
+        }
+
+        var visualScored = scoreVisualPool(categoryFiltered, visualState)
+        if ((visualScored.firstOrNull()?.visualSimilarity ?: 0f) < minThreshold && selectedCategory.isNotBlank()) {
+            visualScored = scoreVisualPool(items, visualState)
+        }
+        val topVisualScore = visualScored.firstOrNull()?.visualSimilarity ?: 0f
+        if (topVisualScore < minThreshold) {
+            return emptyList()
+        }
+        val selected = if (visualState.showAllVisualMatches) {
+            visualScored.filter { (it.visualSimilarity ?: 0f) >= minThreshold }.take(maxVisualResults)
+        } else {
+            val relativeCutoff = (topVisualScore - relativeDelta).coerceAtLeast(minThreshold)
+            visualScored.filter { (it.visualSimilarity ?: 0f) >= relativeCutoff }.take(maxVisualResults)
+        }
+
+        if (!hasNeuralProbe || visualScored.size < 5) {
+            return selected
+        }
+
+        // Calibrate displayed confidence against the catalog's background score distribution so a clear
+        // match at raw 0.55 vs. 0.18 background displays as ~80%+ instead of a misleading 55%.
+        var sum = 0.0
+        for (entry in visualScored) {
+            sum += entry.fuzzyScore
+        }
+        val mean = (sum / visualScored.size).toFloat()
+        var varSum = 0.0
+        for (entry in visualScored) {
+            val d = entry.fuzzyScore - mean
+            varSum += d * d
+        }
+        val stdDev = kotlin.math.sqrt(varSum / visualScored.size).toFloat()
+
+        return selected.map { entry ->
+            val raw = entry.fuzzyScore
+            val rawMapped = ((raw - 0.24f) / 0.56f).coerceIn(0f, 1f)
+            val zMapped = if (stdDev > 0.02f) {
+                (((raw - mean) / stdDev) / 4.8f).coerceIn(0f, 1f)
+            } else {
+                rawMapped
+            }
+            val displayConf = (0.55f * rawMapped + 0.45f * zMapped).coerceIn(0.35f, 0.99f)
+            entry.copy(visualSimilarity = displayConf)
+        }
+    }
+
+    private fun scoreVisualPool(
+        pool: List<BarcodeItem>,
+        visualState: VisualSearchState
+    ): List<CatalogSearchResult> {
+        val probes = visualState.queryDualProbes.ifEmpty {
+            visualState.queryEnsemble.ifEmpty {
+                if (visualState.queryVector.isNotEmpty()) listOf(visualState.queryVector) else emptyList()
+            }.map { vec -> VisualFeatureExtractor.DualEmbedding(rgb = vec, gray = vec, isNeural = false) }
+        }
+        if (probes.isEmpty()) return emptyList()
+        val app = getApplication<Application>()
+
+        return pool
+            .filter { it.imagePath.isNotBlank() }
+            .mapNotNull { item ->
+                val itemEmb = VisualFeatureExtractor.getCachedOrStoredDualEmbedding(item, app) ?: return@mapNotNull null
+                val match = VisualFeatureExtractor.computeDualSimilarity(probes, itemEmb)
+                val kind = if (match.isColorVariant) {
+                    VisualMatchKind.VISUAL_COLOR_VARIANT
+                } else {
+                    VisualMatchKind.VISUAL_EXACT
+                }
+                CatalogSearchResult(
+                    item = item,
+                    fuzzyScore = match.score,
+                    visualSimilarity = match.score,
+                    visualMatchKind = kind
+                )
+            }
+            .sortedByDescending { it.visualSimilarity ?: 0f }
     }
 
     fun saveCatalogItem(
@@ -3362,17 +3567,20 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
             val (savedImagePath, vecCsv) = withContext(Dispatchers.IO) {
                 if (bitmap != null) {
                     val path = VisualFeatureExtractor.saveBitmapToDisk(bitmap, app)
-                    val vec = VisualFeatureExtractor.extractFeatureVector(bitmap)
-                    path to VisualFeatureExtractor.vectorToCsv(vec)
+                    val dual = VisualFeatureExtractor.extractDualEmbedding(bitmap, app)
+                    path to VisualFeatureExtractor.dualEmbeddingToStoredString(dual)
                 } else if (!existingImagePath.isNullOrBlank()) {
-                    val vec = if (!existingVectorCsv.isNullOrBlank()) {
+                    val vec = if (!existingVectorCsv.isNullOrBlank() &&
+                        (existingVectorCsv.startsWith(VisualFeatureExtractor.VERSION_V8_PREFIX) || !NeuralImageEmbedder.isAvailable(app))
+                    ) {
                         existingVectorCsv
                     } else {
                         val existingBmp = VisualFeatureExtractor.loadBitmapFromPath(existingImagePath, app)
                         if (existingBmp != null) {
-                            VisualFeatureExtractor.vectorToCsv(VisualFeatureExtractor.extractFeatureVector(existingBmp))
+                            val dual = VisualFeatureExtractor.extractDualEmbedding(existingBmp, app)
+                            VisualFeatureExtractor.dualEmbeddingToStoredString(dual)
                         } else {
-                            ""
+                            existingVectorCsv.orEmpty()
                         }
                     }
                     existingImagePath to vec

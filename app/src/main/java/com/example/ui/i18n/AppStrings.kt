@@ -407,6 +407,15 @@ interface AppStrings {
     val applyingEllipsis: String
     val forceOverwriteTag: String
     val softSuggestionTag: String
+    val visualMatchColorVariant: String
+    val retakePhoto: String
+    val analyzingImage: String
+    val noVisualMatchesTitle: String
+    val noCatalogPhotosHint: String
+    val cameraNotReadyError: String
+    val visualAllCategoriesHint: String
+    val showMoreMatches: String
+    val tapToRecropHint: String
 }
 
 object EnglishStrings : AppStrings {
@@ -800,6 +809,15 @@ object EnglishStrings : AppStrings {
     override val applyingEllipsis = "Applying..."
     override val forceOverwriteTag = "FORCE OVERWRITE"
     override val softSuggestionTag = "SOFT SUGGESTION"
+    override val visualMatchColorVariant = "Color/Flavor Variant"
+    override val retakePhoto = "Retake"
+    override val analyzingImage = "Analyzing image..."
+    override val noVisualMatchesTitle = "No close matches found"
+    override val noCatalogPhotosHint = "No product photos saved yet. Add photos to items to use Image Search."
+    override val cameraNotReadyError = "Camera is still warming up. Please try again."
+    override val visualAllCategoriesHint = "All categories"
+    override val showMoreMatches = "Show more matches"
+    override val tapToRecropHint = "Tap photo to re-crop"
 }
 
 object ArabicStrings : AppStrings {
@@ -1193,6 +1211,15 @@ object ArabicStrings : AppStrings {
     override val applyingEllipsis = "جاري التطبيق…"
     override val forceOverwriteTag = "استبدال إلزامي"
     override val softSuggestionTag = "اقتراح مرن"
+    override val visualMatchColorVariant = "لون/نكهة أخرى"
+    override val retakePhoto = "إعادة التصوير"
+    override val analyzingImage = "جاري تحليل الصورة…"
+    override val noVisualMatchesTitle = "لم يتم العثور على نتائج قريبة"
+    override val noCatalogPhotosHint = "لا توجد صور منتجات محفوظة بعد. أضف صوراً للمواد لاستخدام البحث بالصورة."
+    override val cameraNotReadyError = "الكاميرا قيد التشغيل، حاول مرة أخرى."
+    override val visualAllCategoriesHint = "كل الأقسام"
+    override val showMoreMatches = "عرض المزيد من النتائج"
+    override val tapToRecropHint = "انقر على الصورة لإعادة القص"
 }
 
 fun formatItemsCount(isArabic: Boolean, count: Int): String =
@@ -1591,3 +1618,35 @@ fun formatThemePresetLabel(isArabic: Boolean, preset: AppThemePreset): String =
             AppThemePreset.RANDOM -> "عشوائي"
         }
     }
+
+fun formatVisualMatchPercent(isArabic: Boolean, percent: Int): String {
+    val p = percent.coerceIn(0, 100)
+    return if (isArabic) {
+        "تطابق ${isolateLtr("$p%")}"
+    } else {
+        "Visual $p%"
+    }
+}
+
+fun formatVisualResultsBanner(
+    isArabic: Boolean,
+    count: Int
+): String {
+    return if (isArabic) {
+        "بحث بالصورة • ${formatItemsCount(true, count)}"
+    } else {
+        "Image Search • $count found"
+    }
+}
+
+fun formatVisualIndexingProgress(
+    isArabic: Boolean,
+    done: Int,
+    total: Int
+): String {
+    return if (isArabic) {
+        "جاري فهرسة الصور (${isolateLtr("$done/$total")})…"
+    } else {
+        "Indexing photos ($done/$total)..."
+    }
+}
